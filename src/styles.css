@@ -528,3 +528,7 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .w-lbl { font-size: 12px; color: var(--ink-3); }
 .w-status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .w-status .bk-badge { margin-left: 0; }
+
+.w-na { background: #eeeeea; }
+.w-61 th { white-space: normal; min-width: 70px; font-size: 11px; }
+.w-colno th { text-align: center; font-weight: 500; color: var(--ink-3); background: transparent; font-size: 11px; }

@@ -78,31 +78,60 @@ function wFrom3B(raw) {
 
 function wMoney(n) { return n === null || n === undefined ? '—' : money(n); }
 
+const wR2 = n => Math.round(n * 100) / 100 + 0;
+
+/**
+ * Table 6.1 exactly as the portal lays it out (columns 6 to 19; 2 to 5 are the
+ * totals and earlier-return payments, not needed here). Cells the portal greys
+ * out are null: ITC of another head can't pay CGST/SGST tax, no late fee on
+ * IGST or cess, cess ITC pays only cess.
+ *   6 net tax payable, reverse charge   7 other than reverse charge
+ *   8-11 paid through ITC (Integrated, Central, State/UT, Cess)
+ *   12 = 7-8-9-10-11 other tax in cash   13 reverse-charge tax in cash
+ *   14 interest payable  15 interest in cash  16 late fee payable  17 late fee in cash
+ *   18 utilizable cash balance   19 additional cash required
+ */
+function w61Rows(r, inp) {
+  return W_HEADS.map(([h, name]) => {
+    const x = r.table61[h];
+    const cash12 = wR2(x.cashTax - x.rcm);
+    const needed = wR2(cash12 + x.rcm + x.cashInterest + x.cashFee);
+    const bal = inp.cash[h] || 0;
+    const fee = h === 'cgst' || h === 'sgst';
+    return {
+      h, name,
+      c6: x.rcm, c7: x.payable,
+      c8: h === 'cess' ? null : x.byIgst,
+      c9: h === 'igst' || h === 'cgst' ? x.byCgst : null,
+      c10: h === 'igst' || h === 'sgst' ? x.bySgst : null,
+      c11: h === 'cess' ? x.byCess : null,
+      c12: cash12, c13: x.rcm, c14: x.cashInterest, c15: x.cashInterest,
+      c16: fee ? x.cashFee : null, c17: fee ? x.cashFee : null,
+      c18: wR2(Math.min(bal, needed)), c19: wR2(Math.max(0, needed - bal)),
+    };
+  });
+}
+
 function wRenderResult(r, inp) {
   const out = document.getElementById('w-results');
-  const t = r.table61;
-  const row = ([h, name]) => {
-    const x = t[h];
-    const otherCash = Math.round((x.cashTax - x.rcm) * 100) / 100;
-    return `<tr><td><b>${name}</b></td><td class="num">${wMoney(x.payable)}</td>
-      <td class="num">${wMoney(x.byIgst)}</td><td class="num">${wMoney(x.byCgst)}</td><td class="num">${wMoney(x.bySgst)}</td><td class="num">${wMoney(x.byCess)}</td>
-      <td class="num">${wMoney(otherCash)}</td><td class="num">${wMoney(x.cashInterest)}</td><td class="num">${wMoney(x.cashFee)}</td></tr>`;
-  };
-  const rcmRows = W_HEADS.filter(([h]) => t[h].rcm).map(([h, name]) => `<tr><td><b>${name}</b></td><td class="num">${wMoney(t[h].rcm)}</td><td class="num" colspan="4">Cash only</td><td class="num">${wMoney(t[h].rcm)}</td><td class="num">—</td><td class="num">—</td></tr>`).join('');
-  const leftover = W_HEADS.map(([h, name]) => `<tr><td><b>${name}</b></td><td class="num">${wMoney(inp.credit[h])}</td><td class="num">${wMoney(Math.round((inp.credit[h] - r.creditLeft[h]) * 100) / 100)}</td><td class="num">${wMoney(r.creditLeft[h])}</td>
-      <td class="num">${wMoney(inp.cash[h])}</td><td class="num">${wMoney(r.cashNeeded[h])}</td><td class="num${r.shortfall[h] > 0 ? ' neg' : ''}">${r.shortfall[h] > 0 ? wMoney(r.shortfall[h]) : '—'}</td></tr>`).join('');
+  const rows = w61Rows(r, inp);
+  const cell = v => (v === null ? '<td class="w-na"></td>' : `<td class="num">${wMoney(v)}</td>`);
+  const body = rows.map(x => `<tr><td><b>${x.name}</b></td>${[x.c6, x.c7, x.c8, x.c9, x.c10, x.c11, x.c12, x.c13, x.c14, x.c15, x.c16, x.c17, x.c18, x.c19].map(cell).join('')}</tr>`).join('');
+  const leftover = W_HEADS.map(([h, name]) => `<tr><td><b>${name}</b></td><td class="num">${wMoney(inp.credit[h])}</td><td class="num">${wMoney(wR2(inp.credit[h] - r.creditLeft[h]))}</td><td class="num">${wMoney(r.creditLeft[h])}</td></tr>`).join('');
   out.innerHTML = `
     ${r.warnings.length ? r.warnings.map(w => `<div class="notice notice-warn"><span>${esc(w)}</span></div>`).join('') : ''}
     <div class="table-wrap" style="margin-top:12px"><div class="table-header"><h3>Table 6.1 · Payment of tax</h3></div>
-      <div style="overflow-x:auto"><table class="bk-table sm-table"><thead>
-        <tr><th rowspan="2">Description</th><th class="num" rowspan="2">Tax payable</th><th class="num" colspan="4" style="text-align:center">Paid through ITC</th><th class="num" rowspan="2">Tax paid in cash</th><th class="num" rowspan="2">Interest in cash</th><th class="num" rowspan="2">Late fee in cash</th></tr>
-        <tr><th class="num">Integrated</th><th class="num">Central</th><th class="num">State/UT</th><th class="num">Cess</th></tr>
-      </thead><tbody>
-        <tr><td colspan="9"><i>Other than reverse charge</i></td></tr>${W_HEADS.map(row).join('')}
-        ${rcmRows ? `<tr><td colspan="9"><i>Reverse charge</i></td></tr>${rcmRows}` : ''}
-      </tbody></table></div></div>
-    <div class="table-wrap" style="margin-top:12px"><div class="table-header"><h3>Balances after this return</h3></div>
-      <div style="overflow-x:auto"><table class="bk-table sm-table"><thead><tr><th>Head</th><th class="num">Credit available</th><th class="num">Credit used</th><th class="num">Credit left</th><th class="num">Cash balance</th><th class="num">Cash needed</th><th class="num">Deposit before filing</th></tr></thead>
+      <div style="overflow-x:auto"><table class="bk-table sm-table w-61"><thead>
+        <tr><th rowspan="2">Description</th><th colspan="2" style="text-align:center">Net tax payable</th><th colspan="4" style="text-align:center">Paid through ITC</th>
+          <th rowspan="2" class="num">Other than reverse charge, tax in cash</th><th rowspan="2" class="num">Reverse charge, tax in cash</th>
+          <th rowspan="2" class="num">Interest payable</th><th rowspan="2" class="num">Interest in cash</th><th rowspan="2" class="num">Late fee payable</th><th rowspan="2" class="num">Late fee in cash</th>
+          <th rowspan="2" class="num">Utilizable cash balance</th><th rowspan="2" class="num">Additional cash required</th></tr>
+        <tr><th class="num">Reverse charge</th><th class="num">Other than reverse charge</th><th class="num">Integrated</th><th class="num">Central</th><th class="num">State/UT</th><th class="num">Cess</th></tr>
+        <tr class="w-colno"><th>1</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th><th>17</th><th>18</th><th>19</th></tr>
+      </thead><tbody>${body}</tbody></table></div>
+      <p class="bk-note bk-fold" style="padding:0 14px">Laid out like the portal's table 6.1; grey cells are not available there. Column 12 is column 7 less columns 8 to 11. Utilizable cash balance is the cash ledger balance of that head, up to what is needed (columns 12, 13, 15 and 17); additional cash required is the rest, to be deposited before filing. The cash ledger balance is taken as one figure per head, not split between tax, interest and fee.</p></div>
+    <div class="table-wrap" style="margin-top:12px"><div class="table-header"><h3>Credit after this return</h3></div>
+      <div style="overflow-x:auto"><table class="bk-table sm-table"><thead><tr><th>Head</th><th class="num">Credit available (incl. this month)</th><th class="num">Credit used</th><th class="num">Credit left</th></tr></thead>
       <tbody>${leftover}</tbody></table></div></div>
     <details class="table-wrap bk-details" open><summary>How this was worked out<span class="bk-badge ${r.checks.every(c => c.ok) ? 'ok' : 'bad'}">${r.checks.every(c => c.ok) ? 'Checks pass' : 'A check failed'}</span></summary>
       <ol class="w-steps">${r.steps.map(s => `<li>${esc(s.text)} <span class="bk-note" style="display:inline;margin:0">(${esc(s.ref)})</span></li>`).join('') || '<li>Nothing to pay.</li>'}</ol>
@@ -125,11 +154,11 @@ function wCompute() {
 function wDownloadCsv() {
   if (!wResult) return;
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [['Description', 'Tax payable', 'ITC Integrated', 'ITC Central', 'ITC State/UT', 'ITC Cess', 'Tax in cash', 'Interest in cash', 'Late fee in cash'].map(q).join(',')];
-  W_HEADS.forEach(([h, name]) => { const x = wResult.r.table61[h]; lines.push([name, x.payable, x.byIgst, x.byCgst, x.bySgst, x.byCess, Math.round((x.cashTax - x.rcm) * 100) / 100, x.cashInterest, x.cashFee].map(q).join(',')); });
-  W_HEADS.forEach(([h, name]) => { const x = wResult.r.table61[h]; if (x.rcm) lines.push([name + ' (reverse charge)', x.rcm, '', '', '', '', x.rcm, '', ''].map(q).join(',')); });
+  const lines = [['Description', '6 Net tax payable (reverse charge)', '7 Net tax payable (other than RC)', '8 ITC Integrated', '9 ITC Central', '10 ITC State/UT', '11 ITC Cess',
+    '12 Other than RC, tax in cash', '13 RC tax in cash', '14 Interest payable', '15 Interest in cash', '16 Late fee payable', '17 Late fee in cash', '18 Utilizable cash balance', '19 Additional cash required'].map(q).join(',')];
+  w61Rows(wResult.r, wResult.inp).forEach(x => lines.push([x.name, x.c6, x.c7, x.c8, x.c9, x.c10, x.c11, x.c12, x.c13, x.c14, x.c15, x.c16, x.c17, x.c18, x.c19].map(q).join(',')));
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob([lines.join(String.fromCharCode(10))], { type: 'text/csv' }));
   a.download = 'GSTR3B_table_6_1.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
