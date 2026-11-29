@@ -107,6 +107,10 @@ function monthTableHTML(months) {
   return `<details class="table-wrap bk-details" open>
     <summary>Month by month: GSTR-1 vs books<span class="bk-badge ${months.every(m => m.agrees) ? 'ok' : 'bad'}">${months.filter(m => m.agrees).length}/${months.length}</span></summary>
     <p class="bk-note" style="padding:0 14px">Sales to registered customers (B2B) and unregistered ones (B2C — GSTR-1 holds small B2C sales only as totals). Book figures in red differ from GSTR-1 by more than ₹1.</p>
+    ${(() => {
+      const a = months.filter(m => m.adj && (Math.abs(m.adj.taxable) > 1 || Math.abs(m.adj.tax) > 1));
+      return a.length ? `<p class="bk-note" style="padding:0 14px">Not in the table: the portal also counts amendments, advances and e-commerce supplies in the GSTR-1 liability — ${a.map(m => `${esc(m.label)}: taxable ${money(m.adj.taxable)}, tax ${money(m.adj.tax)}`).join('; ')}. These are not sales of the month, so they are not compared with your books.</p>` : '';
+    })()}
     <div style="overflow-x:auto"><table class="bk-table sm-table"><thead>
       <tr><th>Month</th><th></th><th class="num">Taxable · GSTR-1</th><th class="num">Taxable · Books</th><th class="num">Tax · GSTR-1</th><th class="num">Tax · Books</th><th></th></tr>
     </thead><tbody>${rows}</tbody></table></div>

@@ -108,6 +108,14 @@ function parseGSTR1(data) {
     })
   );
 
+  // The extension's "totals" file adds one signed adjustment: whatever the
+  // portal counts in its Total Liability beyond the sections above
+  // (amendments, advances received/adjusted, e-commerce supplies).
+  if (data.liab_adj) {
+    const a = data.liab_adj;
+    add(month, a.txval, a.camt, a.samt, a.iamt, 1);
+  }
+
   // The GSTR extension folds a month's filed GSTR-1A into the file it hands
   // over and leaves this marker so the month can be flagged. Rows are already
   // in the arrays above, so the totals include them.

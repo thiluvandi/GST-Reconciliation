@@ -372,10 +372,18 @@
     (d.b2ba || []).forEach(c => (c.inv || []).forEach(r => push(cleanGstin(c.ctin), r, 'INV', 'B2B', r.inum, r.idt)));
     (d.b2cl || []).forEach(c => (c.inv || []).forEach(r => push('', { ...r, pos: r.pos || c.pos }, 'INV', 'B2CL', r.inum, r.idt)));
     (d.exp || []).forEach(c => (c.inv || []).forEach(r => push('', r, 'INV', 'EXP', r.inum, r.idt)));
-    (d.cdnr || []).forEach(c => (c.nt || []).forEach(r => push(cleanGstin(c.ctin), r, r.ntty === 'D' ? 'INV' : 'CN', 'CDNR', r.nt_num, r.nt_dt)));
+    (d.cdnr || []).forEach(c => (c.nt || []).forEach(r => {
+      push(cleanGstin(c.ctin), r, r.ntty === 'D' ? 'INV' : 'CN', 'CDNR', r.nt_num, r.nt_dt);
+      // A totals file's registered-notes total has no GSTIN but still belongs with the registered (B2B) sales.
+      if (String(c.ctin).toUpperCase() === 'SUMMARY') recs[recs.length - 1].reg = true;
+    }));
     (d.cdnur || []).forEach(r => push('', r, r.ntty === 'D' ? 'INV' : 'CN', 'CDNUR', r.nt_num, r.nt_dt));
     (d.b2cs || []).forEach(r => add(b2cs, r1Amounts(r)));
-    return { fp, recs, b2cs, summaryB2B, totalsOnly: !!d.totals_only || summary };
+    // What the portal counts in its total liability beyond the month's supplies
+    // (amendments, advances, e-commerce): signed, from the extension's totals file. Not compared with books.
+    const la = d.liab_adj;
+    const adj = la ? { taxable: num(la.txval), tax: round2(num(la.iamt) + num(la.camt) + num(la.samt) + num(la.csamt)), check: la.check || '', sections: la.sections || {} } : null;
+    return { fp, recs, b2cs, summaryB2B, totalsOnly: !!d.totals_only || summary, adj };
   }
 
   const fpOfDate = d => (d ? String(d.getUTCMonth() + 1).padStart(2, '0') + d.getUTCFullYear() : '');
@@ -415,7 +423,7 @@
     const taxT = t => round2(t.igst + t.cgst + t.sgst + t.cess);
     const months = files.sort((a, b) => (a.fp.slice(2) + a.fp.slice(0, 2)).localeCompare(b.fp.slice(2) + b.fp.slice(0, 2))).map(f => {
       const mb = books.filter(b => fpOfDate(b.date) === f.fp);
-      const reg = f.recs.filter(k => k.ctin), unreg = f.recs.filter(k => !k.ctin);
+      const reg = f.recs.filter(k => k.ctin || k.reg), unreg = f.recs.filter(k => !(k.ctin || k.reg));
       const r1 = {
         b2b: { taxable: round2(sumOf(reg, 'taxable') + f.summaryB2B.taxable), tax: round2(pack(reg).tax + taxT(f.summaryB2B)) },
         b2c: { taxable: round2(sumOf(unreg, 'taxable') + f.b2cs.taxable), tax: round2(pack(unreg).tax + taxT(f.b2cs)) },
@@ -424,7 +432,7 @@
       const tot = x => ({ taxable: round2(x.b2b.taxable + x.b2c.taxable), tax: round2(x.b2b.tax + x.b2c.tax) });
       r1.total = tot(r1); bk.total = tot(bk);
       const diff = { taxable: round2(bk.total.taxable - r1.total.taxable), tax: round2(bk.total.tax - r1.total.tax) };
-      return { fp: f.fp, label: fpLabel(f.fp), totalsOnly: f.totalsOnly, r1, books: bk, diff,
+      return { fp: f.fp, label: fpLabel(f.fp), totalsOnly: f.totalsOnly, adj: f.adj, r1, books: bk, diff,
         agrees: close(bk.b2b.taxable, r1.b2b.taxable) && close(bk.b2b.tax, r1.b2b.tax) && close(bk.b2c.taxable, r1.b2c.taxable) && close(bk.b2c.tax, r1.b2c.tax) };
     });
     return { invoices, months, totalsOnlyMonths: months.filter(m => m.totalsOnly).map(m => m.label), bookCount: books.length };
