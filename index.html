@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="src/styles.css">
 </head>
-<body>
+<body data-view="home">
 
 <header>
   <a class="brand" href="https://www.boltyards.com" aria-label="Bolt Yards home">
@@ -80,12 +80,52 @@
     <p>Upload GSTR-1, GSTR-2B, and GSTR-3B JSON files — up to 12 months each —<br>to generate a full-year reconciliation.</p>
   </div>
 
-  <div id="results">
-    <button class="btn-download" id="btn-download">Download Excel</button>
+  <!-- Report grid: click a tile to open that report at full width -->
+  <div class="tile-grid" id="home-grid">
+    <button type="button" class="tile" id="tile-summary" data-open="summary">
+      <span class="tile-title">Summary</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">Run the reconciliation first</span>
+    </button>
+    <button type="button" class="tile" id="tile-tables" data-open="tables">
+      <span class="tile-title">Sales &amp; ITC tables</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">GSTR-3B, GSTR-1 and GSTR-2B by month</span>
+    </button>
+    <button type="button" class="tile" id="tile-recon" data-open="recon">
+      <span class="tile-title">Reconciliation</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">GSTR-1 vs 3B, and 2B vs 3B</span>
+    </button>
+    <button type="button" class="tile" id="tile-books" data-open="books">
+      <span class="tile-title">GSTR-2B vs Books</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">Import from Tally to compare</span>
+    </button>
+    <button type="button" class="tile" id="tile-sales" data-open="sales">
+      <span class="tile-title">GSTR-1 vs Sales Books</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">Import sales from Tally to compare</span>
+    </button>
+    <button type="button" class="tile" id="tile-itc" data-open="itc">
+      <span class="tile-title">ITC: 3B vs 2B vs Books</span>
+      <span class="tile-value">—</span>
+      <span class="tile-sub">Load GSTR-3B to compare</span>
+    </button>
+  </div>
 
-    <div class="section-title">Summary</div>
+  <div class="panel-bar" id="panel-bar">
+    <button type="button" class="btn-reset" id="btn-back">← All reports</button>
+    <h2 id="panel-title"></h2><span id="panel-help"></span>
+  </div>
+
+  <div id="results">
+    <section class="panel" data-panel="summary" data-title="Summary">
+      <button class="btn-download" id="btn-download">Download Excel</button>
     <div class="summary-grid" id="summary-cards"></div>
 
+    </section>
+    <section class="panel" data-panel="tables" data-title="Sales &amp; ITC tables">
     <div class="section-title">Sales as per GSTR-3B</div>
     <div class="table-wrap">
       <div class="table-header"><h3>Outward Tax Liability</h3><span class="tag">3B</span></div>
@@ -104,7 +144,8 @@
       <table id="tbl-2b-itc"></table>
     </div>
 
-    <div class="section-title">Reconciliation</div>
+    </section>
+    <section class="panel" data-panel="recon" data-title="Reconciliation">
     <div class="two-col">
       <div class="table-wrap">
         <div class="table-header"><h3>Sales: GSTR-1 vs 3B</h3></div>
@@ -115,12 +156,12 @@
         <table id="tbl-recon-itc"></table>
       </div>
     </div>
+    </section>
   </div>
 
   <!-- ── Books vs GSTR-2B, invoice by invoice ─────────────────────────── -->
-  <div class="section-title" style="margin-top:36px">GSTR-2B vs Books (invoice-wise)</div>
+  <section class="panel" data-panel="books" data-title="GSTR-2B vs Books (invoice-wise)" data-help="Compare every GSTR-2B invoice with the purchase entries in your Tally books, then send what is missing back into Tally. Tally must be open on this PC with the company loaded and its server enabled (port 9000).">
   <div class="upload-card" id="card-books" style="max-width:none">
-    <p class="books-help">Compare every GSTR-2B invoice with the purchase entries in your Tally books, then send what is missing back into Tally. Tally must be open on this PC with the company loaded and its server enabled (port 9000).</p>
     <div class="books-actions">
       <div class="tally-range">
         <label>From <input type="month" id="tally-from"></label>
@@ -143,11 +184,11 @@
     </details>
   </div>
   <div id="books-results" style="display:none"></div>
+  </section>
 
   <!-- ── GSTR-1 vs sales books ────────────────────────────────────────── -->
-  <div class="section-title" style="margin-top:36px">GSTR-1 vs Sales Books</div>
+  <section class="panel" data-panel="sales" data-title="GSTR-1 vs Sales Books" data-help="Compare the GSTR-1 files loaded above with the sales in your Tally books: invoice by invoice where GSTR-1 lists invoices, and month by month for B2C sales. Nothing is written to Tally.">
   <div class="upload-card" id="card-sales" style="max-width:none">
-    <p class="books-help">Compare the GSTR-1 files loaded above with the sales in your Tally books: invoice by invoice where GSTR-1 lists invoices, and month by month for B2C sales. Nothing is written to Tally.</p>
     <div class="books-actions">
       <button type="button" class="btn-run" id="btn-sales-import" disabled>Import sales from Tally</button>
       <span class="run-hint" id="sales-hint">Load GSTR-1 above, then import your sales from Tally.</span>
@@ -155,11 +196,11 @@
     <div id="sales-notices" class="notice-list"></div>
   </div>
   <div id="sales-results" style="display:none"></div>
+  </section>
 
   <!-- ── ITC: 3B claimed vs 2B vs books ───────────────────────────────── -->
-  <div class="section-title" style="margin-top:36px">ITC: GSTR-3B vs GSTR-2B vs Books</div>
+  <section class="panel" data-panel="itc" data-title="ITC: GSTR-3B vs GSTR-2B vs Books" data-help="Month by month, the ITC claimed in GSTR-3B against the ITC available in GSTR-2B and the input tax in your Tally purchase books, by tax head. 3B vs 2B appears as soon as both are loaded above. Nothing is written to Tally.">
   <div class="upload-card" id="card-itc" style="max-width:none">
-    <p class="books-help">Month by month, the ITC claimed in GSTR-3B against the ITC available in GSTR-2B and the input tax in your Tally purchase books, by tax head. 3B vs 2B appears as soon as both are loaded above. Nothing is written to Tally.</p>
     <div class="books-actions">
       <button type="button" class="btn-run" id="btn-itc-import" disabled>Import purchases from Tally</button>
       <span class="run-hint" id="itc-hint">Load GSTR-3B (and GSTR-2B) above, then import your purchases from Tally.</span>
@@ -167,6 +208,7 @@
     <div id="itc-notices" class="notice-list"></div>
   </div>
   <div id="itc-results" style="display:none"></div>
+  </section>
 </main>
 
 <footer class="site-foot">
@@ -174,6 +216,7 @@
   <span><a href="https://www.boltyards.com/contact">Contact</a><a href="https://www.boltyards.com/privacy">Privacy Policy</a><a href="https://www.boltyards.com/terms">Terms of Service</a></span>
 </footer>
 
+<script src="src/ui-kit.js"></script>
 <script src="src/vendor/exceljs.min.js"></script>
 <script src="src/parsers.js"></script>
 <script src="src/tables.js"></script>

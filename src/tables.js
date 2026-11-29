@@ -241,29 +241,39 @@ function buildSummaryCards(containerId, g1, g2b, g3b, months) {
       value: '₹ ' + fmt(totalSales1),
       sub:   'Incl. tax',
       cls:   '',
+      go:    ['tables', '#tbl-1-sales'],
     },
     {
       label: 'GSTR-3B Total Sales',
       value: '₹ ' + fmt(totalSales3b),
       sub:   'Incl. tax',
       cls:   '',
+      go:    ['tables', '#tbl-3b-sales'],
     },
     {
       label: 'Sales Difference',
       value: '₹ ' + fmt(Math.abs(salesGap)),
       sub:   Math.abs(salesGap) < 1 ? 'No gap' : (salesGap > 0 ? '1 ahead of 3B' : '3B ahead of 1'),
       cls:   Math.abs(salesGap) < 1 ? 'match' : 'mismatch',
+      go:    ['recon', '#tbl-recon-sales'],
     },
     {
       label: 'Months with Mismatch',
       value: String(mismatches),
       sub:   `Of ${months.length} month${months.length !== 1 ? 's' : ''}`,
       cls:   mismatches === 0 ? 'match' : 'mismatch',
+      go:    ['recon', '#tbl-recon-itc'],
     },
   ];
+  const itcGap = total2b - total3bItc;
+  if (typeof setTile === 'function') {
+    setTile('summary', { value: mismatches ? `${mismatches} of ${months.length} months differ` : 'All months agree', sub: `${months.length} month${months.length !== 1 ? 's' : ''} reconciled`, cls: mismatches ? 'mismatch' : 'match' });
+    setTile('tables', { value: `${months.length} month${months.length !== 1 ? 's' : ''}`, sub: 'GSTR-3B, GSTR-1 and GSTR-2B figures' });
+    setTile('recon', { value: `Sales ₹${fmt(Math.abs(salesGap))} · ITC ₹${fmt(Math.abs(itcGap))}`, sub: 'gap between returns', cls: (Math.abs(salesGap) < 1 && Math.abs(itcGap) < 1) ? 'match' : 'mismatch' });
+  }
 
   document.getElementById(containerId).innerHTML = cards.map(c => `
-    <div class="summary-card">
+    <div class="summary-card"${c.go && typeof cardTarget === 'function' ? cardTarget(c.go[1], c.go[0]) : ''}>
       <div class="sc-label">${c.label}</div>
       <div class="sc-value ${c.cls}">${c.value}</div>
       <div class="sc-sub">${c.sub}</div>

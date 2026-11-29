@@ -137,6 +137,7 @@ function runRecon() {
     buildSalesReconTable('tbl-recon-sales', g1, g3b, months);
     buildITCReconTable('tbl-recon-itc',    g2b, g3b, months);
 
+    document.body.classList.add('has-results');
     document.getElementById('placeholder').style.display = 'none';
     document.getElementById('results').style.display     = 'block';
     document.getElementById('btn-download').style.display = 'inline-block';
@@ -163,6 +164,9 @@ function resetAll() {
   document.getElementById('summary-cards').innerHTML        = '';
   clearNotices();
   reconData = null;
+  document.body.classList.remove('has-results');
+  if (typeof resetTiles === 'function') resetTiles(['summary', 'tables', 'recon']);
+  if (typeof showView === 'function') { showView('home'); if (location.hash) location.hash = ''; }
 }
 
 // ── Notices (errors & warnings) ─────────────────────────────────────────────

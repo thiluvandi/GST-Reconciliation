@@ -269,9 +269,8 @@ function only2bSectionHTML(r) {
       <td class="tp-state">${esc(why || (k.kind === 'CN' ? 'Credit note → Debit Note' : ''))}</td>
     </tr>`;
   }).join('');
-  return `<details class="table-wrap bk-details" open>
-    <summary>In GSTR-2B, not in books<span class="bk-badge bad">${pushRows.length}</span></summary>
-    <p class="bk-note" style="padding:0 14px">The supplier reported these but they are not in your purchase register. ITC can usually only be claimed once they are booked. Tick the invoices to book in Tally.</p>
+  return `<details class="table-wrap bk-details" data-key="in-gstr-2b-not-in-books" open>
+    <summary>In GSTR-2B, not in books<span class="bk-badge bad">${pushRows.length}</span>${infoBtn('The supplier reported these but they are not in your purchase register. ITC can usually only be claimed once they are booked. Tick the invoices to book in Tally.')}</summary>
     <div class="tp-bar">
       <label class="tp-all"><input type="checkbox" id="tp-all"> Select all that can be sent</label>
       <span class="run-hint" id="tp-count"></span>

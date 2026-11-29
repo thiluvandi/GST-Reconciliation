@@ -140,9 +140,8 @@ function tableHTML(columns, rows) {
 function section(title, tag, note, columns, rows, { open = true } = {}) {
   if (!rows.length) return '';
   const badge = `<span class="bk-badge ${tag}">${rows.length}</span>`;
-  return `<details class="table-wrap bk-details" ${open ? 'open' : ''}>
-    <summary>${esc(title)}${badge}</summary>
-    ${note ? `<p class="bk-note" style="padding:0 14px">${esc(note)}</p>` : ''}
+  return `<details class="table-wrap bk-details" data-key="${kitKey(title)}" ${open ? 'open' : ''}>
+    <summary>${esc(title)}${badge}${note ? infoBtn(esc(note)) : ''}</summary>
     <div style="overflow-x:auto">${tableHTML(columns, rows)}</div>
   </details>`;
 }
@@ -172,16 +171,18 @@ const onlyBooksCols = [
 
 function renderBooksResult(r) {
   const c = r.summary.counts, itc = r.summary.itc;
-  const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+  const card = (label, value, sub, cls = '', target = '') =>
+    `<div class="summary-card"${value ? cardTarget(target) : ''}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
 
   const cards = [
-    card('Matched', c.matched, `of ${c.books} book entries${c.smartMatched ? ` · ${c.smartMatched} by smart matching` : ''}`, 'match'),
-    card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match'),
-    card('Need your check', c.probable + c.possible, `${c.probable} probable · ${c.possible} possible`, (c.probable + c.possible) ? 'mismatch' : 'match'),
-    card('In 2B, not in books', c.only2b, `ITC ₹${money(itc.only2b)} not yet booked`, c.only2b ? 'mismatch' : 'match'),
-    card('In books, not in 2B', c.onlyBooks + c.noGstin, `ITC ₹${money(itc.onlyBooks)} supplier hasn't reported${c.bookedTwice ? ` · ${c.bookedTwice} booked twice` : ''}`, (c.onlyBooks + c.noGstin) ? 'mismatch' : 'match'),
+    card('Matched', c.matched, `of ${c.books} book entries${c.smartMatched ? ` · ${c.smartMatched} by smart matching` : ''}`, 'match', 'Matched'),
+    card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match', 'Amount differs'),
+    card('Need your check', c.probable + c.possible, `${c.probable} probable · ${c.possible} possible`, (c.probable + c.possible) ? 'mismatch' : 'match', c.probable ? 'Probable matches — no GSTIN in books' : 'Possible matches — invoice number differs'),
+    card('In 2B, not in books', c.only2b, `ITC ₹${money(itc.only2b)} not yet booked`, c.only2b ? 'mismatch' : 'match', 'In GSTR-2B, not in books'),
+    card('In books, not in 2B', c.onlyBooks + c.noGstin, `ITC ₹${money(itc.onlyBooks)} supplier hasn't reported${c.bookedTwice ? ` · ${c.bookedTwice} booked twice` : ''}`, (c.onlyBooks + c.noGstin) ? 'mismatch' : 'match', c.onlyBooks ? 'In books, not in GSTR-2B' : 'In books, no usable GSTIN, no match'),
   ].join('');
+  const toCheck = c.differs + c.probable + c.possible + c.only2b + c.onlyBooks + c.noGstin;
+  setTile('books', { value: toCheck ? `${toCheck} to check` : 'All clear', sub: `${c.matched} of ${c.books} book entries matched`, cls: toCheck ? 'mismatch' : 'match' });
 
   const probableCols = pairCols.slice(0, 8).concat([{ label: 'Note', get: e => (e.amountsAgree ? '' : 'Amounts differ — ') + (e.note || 'No GSTIN in books') }]);
 
@@ -198,7 +199,7 @@ function renderBooksResult(r) {
     ${typeof only2bSectionHTML === 'function'
       ? only2bSectionHTML(r)
       : section('In GSTR-2B, not in books', 'bad', 'The supplier reported these but they are not in your purchase register. ITC can usually only be claimed once they are booked.', only2bCols, r.only2b)}
-    ${r.amendments && (r.amendments.replaced || r.amendments.noOriginal) ? `<p class="bk-note">${r.amendments.replaced ? `${r.amendments.replaced} amended document${r.amendments.replaced === 1 ? '' : 's'} (B2BA, CDNRA, ECOA) replaced the original${r.amendments.replaced === 1 ? '' : 's'} found in the loaded GSTR-2B files, so only the corrected version is matched.` : ''}${r.amendments.noOriginal ? ` ${r.amendments.noOriginal} amendment${r.amendments.noOriginal === 1 ? '' : 's'} replace${r.amendments.noOriginal === 1 ? 's' : ''} an invoice from an earlier month that is not loaded; ${r.amendments.noOriginal === 1 ? 'it is' : 'they are'} matched under the original invoice number as well as the new one.` : ''}</p>` : ''}
+    ${r.amendments && (r.amendments.replaced || r.amendments.noOriginal) ? `<p class="bk-note">Amendments applied ${infoBtn(`${r.amendments.replaced ? `${r.amendments.replaced} amended document${r.amendments.replaced === 1 ? '' : 's'} (B2BA, CDNRA, ECOA) replaced the original${r.amendments.replaced === 1 ? '' : 's'} found in the loaded GSTR-2B files, so only the corrected version is matched.` : ''}${r.amendments.noOriginal ? ` ${r.amendments.noOriginal} amendment${r.amendments.noOriginal === 1 ? '' : 's'} replace${r.amendments.noOriginal === 1 ? 's' : ''} an invoice from an earlier month that is not loaded; ${r.amendments.noOriginal === 1 ? 'it is' : 'they are'} matched under the original invoice number as well as the new one.` : ''}`)}</p>` : ''}
     ${suppliersSectionHTML(r)}
     ${section('In books, not in GSTR-2B', 'bad', 'In your purchase register with a GSTIN, but the supplier has not reported them (yet).', onlyBooksCols, r.onlyBooks)}
     ${section('In books, no usable GSTIN, no match', 'warn', 'No valid GSTIN to match on and nothing in 2B fits. May be unregistered suppliers, or a missing GSTIN.', onlyBooksCols, r.noGstin)}
@@ -228,9 +229,8 @@ function suppliersSectionHTML(r) {
     <td>${esc(g.party || '—')}</td><td>${esc(g.ctin || 'No GSTIN in books')}</td>
     <td class="num">${g.count}</td><td class="num">${money(g.taxable)}</td><td class="num">${money(g.itc)}</td>
     <td>${esc(dmy(g.lastDate))}</td><td class="sup-inv">${esc(g.invoices.slice(0, 4).join(', '))}${g.invoices.length > 4 ? ` +${g.invoices.length - 4} more` : ''}</td></tr>`).join('');
-  return `<details class="table-wrap bk-details" open>
-    <summary>Suppliers to chase<span class="bk-badge bad">${list.length}</span></summary>
-    <p class="bk-note" style="padding:0 14px">Suppliers whose invoices are in your books but not in GSTR-2B, largest ITC at risk first — ₹${money(total)} in all. Ask them to file (or correct) their GSTR-1; the credit can't be claimed until they do.</p>
+  return `<details class="table-wrap bk-details" data-key="suppliers-to-chase" open>
+    <summary>Suppliers to chase<span class="bk-badge bad">${list.length}</span>${infoBtn(`Suppliers whose invoices are in your books but not in GSTR-2B, largest ITC at risk first — ₹${money(total)} in all. Ask them to file (or correct) their GSTR-1; the credit can't be claimed until they do.`)}</summary>
     <div style="overflow-x:auto"><table class="bk-table"><thead><tr>
       <th>Supplier</th><th>GSTIN</th><th class="num">Invoices</th><th class="num">Taxable</th><th class="num">ITC at risk</th><th>Latest invoice</th><th>Invoice numbers</th>
     </tr></thead><tbody>${rows}</tbody></table></div>

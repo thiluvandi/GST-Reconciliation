@@ -447,3 +447,53 @@ td.status-mismatch { color: var(--red); font-family: var(--sans); font-weight: 6
 .sm-table tr.sm-total td { font-weight: 600; border-bottom: 1.5px solid var(--border); }
 .sm-table td:nth-child(2) { font-family: var(--sans); color: var(--ink-2); text-align: left; }
 .sm-diff { font: 600 11px/1 var(--sans); color: var(--red); }
+
+/* ── Report grid and panels ─────────────────────────────────────────────── */
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 8px 0 28px; }
+.tile {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 18px 16px;
+  box-shadow: var(--shadow); transition: border-color .15s, transform .15s;
+}
+.tile:hover, .tile:focus-visible { border-color: var(--accent); transform: translateY(-2px); outline: none; }
+.tile-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+.tile-value { font-size: 20px; font-weight: 600; font-family: var(--mono); color: var(--ink); min-height: 28px; }
+.tile-value.match { color: var(--green); }
+.tile-value.mismatch { color: var(--red); }
+.tile-sub { font-size: 12px; color: var(--ink-3); }
+body:not(.has-results) .tile[data-open="summary"],
+body:not(.has-results) .tile[data-open="tables"],
+body:not(.has-results) .tile[data-open="recon"] { opacity: .55; }
+
+.panel { display: none; }
+body[data-view="summary"] .panel[data-panel="summary"],
+body[data-view="tables"] .panel[data-panel="tables"],
+body[data-view="recon"] .panel[data-panel="recon"],
+body[data-view="books"] .panel[data-panel="books"],
+body[data-view="sales"] .panel[data-panel="sales"],
+body[data-view="itc"] .panel[data-panel="itc"] { display: block; }
+body[data-view="home"] #results { display: none !important; }
+body:not([data-view="home"]) #placeholder,
+body:not([data-view="home"]) #home-grid { display: none !important; }
+.panel-bar { display: none; align-items: center; gap: 12px; margin: 8px 0 18px; }
+body:not([data-view="home"]) .panel-bar { display: flex; }
+.panel-bar h2 { font-size: 16px; font-weight: 700; }
+
+/* ── "i" info button and its popover ────────────────────────────────────── */
+.info-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 8px;
+  border-radius: 50%; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-dark);
+  font: italic 700 11px/1 Georgia, serif; cursor: pointer; vertical-align: middle; padding: 0;
+}
+.info-btn:hover, .info-btn[aria-expanded="true"] { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+.info-pop {
+  position: absolute; z-index: 1000; max-width: min(420px, calc(100vw - 16px)); padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--accent-line); border-radius: 10px; box-shadow: var(--shadow);
+  font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
+}
+
+/* ── Cards that jump to their detail ────────────────────────────────────── */
+.summary-card[data-target] { cursor: pointer; transition: border-color .15s, transform .15s; }
+.summary-card[data-target]:hover, .summary-card[data-target]:focus-visible { border-color: var(--accent); transform: translateY(-1px); outline: none; }
+.jump-flash { animation: jumpflash 1.6s ease-out; }
+@keyframes jumpflash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }

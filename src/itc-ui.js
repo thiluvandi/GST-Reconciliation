@@ -124,9 +124,8 @@ function itcExtrasHTML(r) {
     ${cell(m.rcm3b && tot(m.rcm3b))}${cell(m.reversed && tot(m.reversed))}${cell(m.net3b && tot(m.net3b))}
     ${cell(m.rcm2b && tot(m.rcm2b))}${cell(m.reversal2b && tot(m.reversal2b))}${cell(m.notAvailable2b && tot(m.notAvailable2b))}${cell(m.rejected2b && tot(m.rejected2b))}</tr>`).join('');
   const amends = r.months.reduce((n, m) => n + m.amendReplaced + (m.amendByPortal || 0), 0), noOrig = r.months.reduce((n, m) => n + m.amendNoOriginal, 0);
-  return `<details class="table-wrap bk-details">
-    <summary>Not in the comparison: reverse charge, reversals, ITC not available, rejected<span class="bk-badge warn">${rows.length}</span></summary>
-    <p class="bk-note" style="padding:0 14px">Reverse charge is paid in cash and never shows in GSTR-2B, so it is left out above. Reversals: 3B table 4B against the ITC Reversal section of GSTR-2B (the original ITC of amended documents sits here). "Not available" is ITC GSTR-2B lists but marks ineligible (e.g. place of supply, time limit). "Rejected" is what you rejected in the portal's invoice management; it is not ITC.${amends ? ` ${amends} amendment${amends === 1 ? '' : 's'} in the files above: each counts in full, with the original it replaces taken off under reversal.` : ''}${noOrig ? ` ${noOrig} amendment${noOrig === 1 ? '' : 's'} in a file without the portal's summary replace${noOrig === 1 ? 's' : ''} an invoice from a month that is not loaded; the full amended value is counted.` : ''}</p>
+  return `<details class="table-wrap bk-details" data-key="extras">
+    <summary>Not in the comparison: reverse charge, reversals, ITC not available, rejected<span class="bk-badge warn">${rows.length}</span>${infoBtn(`Reverse charge is paid in cash and never shows in GSTR-2B, so it is left out above. Reversals: 3B table 4B against the ITC Reversal section of GSTR-2B (the original ITC of amended documents sits here). "Not available" is ITC GSTR-2B lists but marks ineligible (e.g. place of supply, time limit). "Rejected" is what you rejected in the portal's invoice management; it is not ITC.${amends ? ` ${amends} amendment${amends === 1 ? '' : 's'} in the files above: each counts in full, with the original it replaces taken off under reversal.` : ''}${noOrig ? ` ${noOrig} amendment${noOrig === 1 ? '' : 's'} in a file without the portal's summary replace${noOrig === 1 ? 's' : ''} an invoice from a month that is not loaded; the full amended value is counted.` : ''}`)}</summary>
     <div style="overflow-x:auto"><table class="bk-table sm-table"><thead><tr><th>Month</th>
       <th class="num">Reverse charge · 3B</th><th class="num">Reversed · 3B 4B</th><th class="num">Net ITC · 3B</th>
       <th class="num">Reverse charge · 2B</th><th class="num">Reversal · 2B</th><th class="num">Not available · 2B</th><th class="num">Rejected · 2B</th></tr></thead><tbody>${body}</tbody></table></div>
@@ -144,7 +143,7 @@ function renderItc() {
 
   const y = r.year;
   const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+    `<div class="summary-card"${cardTarget('months')}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
   const withBoth = r.months.filter(m => m.claimed && m.available);
   const ok2b = withBoth.filter(m => m.agrees2b).length;
   const y2 = y.diff2b ? tot(y.diff2b) : null, yb = y.diffBooks ? tot(y.diffBooks) : null;
@@ -157,6 +156,8 @@ function renderItc() {
     diffCard('3B vs books', yb, 'claimed more than the books hold', 'in books but not claimed'),
   ].join('');
 
+  const gaps = withBoth.length - ok2b;
+  setTile('itc', { value: withBoth.length ? `${ok2b}/${withBoth.length} months agree` : `${r.months.length} month${r.months.length === 1 ? '' : 's'}`, sub: withBoth.length ? '3B claimed vs 2B available' : 'load GSTR-2B to compare', cls: withBoth.length ? (gaps ? 'mismatch' : 'match') : '' });
   const rows = r.months.map(m => itcRowsHTML(m, m.label, true)).join('') +
     (y.months.length > 1 ? itcRowsHTML(y, `Total (${y.months.length} months of 3B)`, true) : '');
   const notes = [];
@@ -166,9 +167,8 @@ function renderItc() {
 
   out.innerHTML = `
     <div class="summary-grid">${cards}</div>
-    <details class="table-wrap bk-details" open>
-      <summary>Month by month: 3B claimed vs 2B vs books</summary>
-      <p class="bk-note" style="padding:0 14px">3B is table 4A without reverse charge (other ITC, imports, ISD). 2B is the ITC it marks available, credit notes taken off. Books are purchases with input tax in Tally${itcBooksCompany ? ' (' + esc(itcBooksCompany) + ')' : ''}, by voucher date. Differences are 3B minus the other figure; red means more than ₹1 apart. ${esc(notes.join(' '))}</p>
+    <details class="table-wrap bk-details" data-key="months" open>
+      <summary>Month by month: 3B claimed vs 2B vs books${infoBtn(`3B is table 4A without reverse charge (other ITC, imports, ISD). 2B is the ITC it marks available, credit notes taken off. Books are purchases with input tax in Tally${itcBooksCompany ? ' (' + esc(itcBooksCompany) + ')' : ''}, by voucher date. Differences are 3B minus the other figure; red means more than ₹1 apart. ${esc(notes.join(' '))}`)}</summary>
       <div style="overflow-x:auto"><table class="bk-table sm-table"><thead>
         <tr><th>Month</th><th></th><th class="num">3B claimed</th><th class="num">2B available</th><th class="num">Books</th><th class="num">3B − 2B</th><th class="num">3B − Books</th><th></th></tr>
       </thead><tbody>${rows}</tbody></table></div>

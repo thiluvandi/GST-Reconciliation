@@ -104,13 +104,12 @@ function monthTableHTML(months) {
       <td>${part === 'total' ? (m.agrees ? '<span class="bk-badge ok">Agrees</span>' : '<span class="bk-badge bad">Check</span>') : (ok ? '' : '<span class="sm-diff">differs</span>')}</td></tr>`;
   };
   const rows = months.map(m => line(m, 'b2b', 'B2B (registered)', true) + line(m, 'b2c', 'B2C (unregistered)') + line(m, 'total', 'Total')).join('');
-  return `<details class="table-wrap bk-details" open>
-    <summary>Month by month: GSTR-1 vs books<span class="bk-badge ${months.every(m => m.agrees) ? 'ok' : 'bad'}">${months.filter(m => m.agrees).length}/${months.length}</span></summary>
-    <p class="bk-note" style="padding:0 14px">Sales to registered customers (B2B) and unregistered ones (B2C — GSTR-1 holds small B2C sales only as totals). Book figures in red differ from GSTR-1 by more than ₹1.</p>
-    ${(() => {
-      const a = months.filter(m => m.adj && (Math.abs(m.adj.taxable) > 1 || Math.abs(m.adj.tax) > 1));
-      return a.length ? `<p class="bk-note" style="padding:0 14px">Not in the table: the portal also counts amendments, advances and e-commerce supplies in the GSTR-1 liability — ${a.map(m => `${esc(m.label)}: taxable ${money(m.adj.taxable)}, tax ${money(m.adj.tax)}`).join('; ')}. These are not sales of the month, so they are not compared with your books.</p>` : '';
-    })()}
+  const adjNote = (() => {
+    const a = months.filter(m => m.adj && (Math.abs(m.adj.taxable) > 1 || Math.abs(m.adj.tax) > 1));
+    return a.length ? ` Not in the table: the portal also counts amendments, advances and e-commerce supplies in the GSTR-1 liability — ${a.map(m => `${esc(m.label)}: taxable ${money(m.adj.taxable)}, tax ${money(m.adj.tax)}`).join('; ')}. These are not sales of the month, so they are not compared with your books.` : '';
+  })();
+  return `<details class="table-wrap bk-details" data-key="months" open>
+    <summary>Month by month: GSTR-1 vs books<span class="bk-badge ${months.every(m => m.agrees) ? 'ok' : 'bad'}">${months.filter(m => m.agrees).length}/${months.length}</span>${infoBtn('Sales to registered customers (B2B) and unregistered ones (B2C — GSTR-1 holds small B2C sales only as totals). Book figures in red differ from GSTR-1 by more than ₹1.' + adjNote)}</summary>
     <div style="overflow-x:auto"><table class="bk-table sm-table"><thead>
       <tr><th>Month</th><th></th><th class="num">Taxable · GSTR-1</th><th class="num">Taxable · Books</th><th class="num">Tax · GSTR-1</th><th class="num">Tax · Books</th><th></th></tr>
     </thead><tbody>${rows}</tbody></table></div>
@@ -120,16 +119,17 @@ function monthTableHTML(months) {
 function renderSalesResult(s) {
   const r = s.invoices, c = r.summary.counts;
   const agree = s.months.filter(m => m.agrees).length;
-  const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+  const card = (label, value, sub, cls = '', target = '') =>
+    `<div class="summary-card"${value ? cardTarget(target) : ''}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
   const invoiceLevel = s.months.some(m => !m.totalsOnly);
   const cards = [
-    card('Months that agree', `${agree}/${s.months.length}`, 'GSTR-1 vs books totals', agree === s.months.length ? 'match' : 'mismatch'),
-    invoiceLevel ? card('Invoices matched', c.matched, `${c.smartMatched ? c.smartMatched + ' by smart matching' : 'B2B, B2CL, exports, notes'}`, 'match') : '',
-    invoiceLevel ? card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match') : '',
-    invoiceLevel ? card('In GSTR-1, not in books', c.only2b, 'reported but not in Tally', c.only2b ? 'mismatch' : 'match') : '',
-    invoiceLevel ? card('In books, not in GSTR-1', c.onlyBooks, 'B2B sales not reported', c.onlyBooks ? 'mismatch' : 'match') : '',
+    card('Months that agree', `${agree}/${s.months.length}`, 'GSTR-1 vs books totals', agree === s.months.length ? 'match' : 'mismatch', 'months'),
+    invoiceLevel ? card('Invoices matched', c.matched, `${c.smartMatched ? c.smartMatched + ' by smart matching' : 'B2B, B2CL, exports, notes'}`, 'match', 'Matched') : '',
+    invoiceLevel ? card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match', 'Amount differs') : '',
+    invoiceLevel ? card('In GSTR-1, not in books', c.only2b, 'reported but not in Tally', c.only2b ? 'mismatch' : 'match', 'In GSTR-1, not in books') : '',
+    invoiceLevel ? card('In books, not in GSTR-1', c.onlyBooks, 'B2B sales not reported', c.onlyBooks ? 'mismatch' : 'match', 'In books, not in GSTR-1') : '',
   ].join('');
+  setTile('sales', { value: `${agree}/${s.months.length} months agree`, sub: invoiceLevel ? `${c.differs + c.only2b + c.onlyBooks} invoice differences` : 'totals compared', cls: agree === s.months.length ? 'match' : 'mismatch' });
   const out = document.getElementById('sales-results');
   out.innerHTML = `
     <div class="summary-grid">${cards}</div>
