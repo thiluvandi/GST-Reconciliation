@@ -1,12 +1,16 @@
 /**
  * gstr3b-ui.js
- * "GSTR-3B workings": which credit pays which tax (the statutory order, see
- * itcutil.js), table 6.1 ready to key in, the credit left over, and the cash to
- * deposit. Figures can be typed, or filled from a loaded GSTR-3B file and the
- * ledger balances of the ledger files loaded above. Nothing is sent anywhere.
+ * "File 3B": the month's tax payable from GSTR-1 (with 1A), the ITC from
+ * GSTR-2B, the credit and cash ledger balances, then which credit pays which tax
+ * (the statutory order, see itcutil.js) and table 6.1 ready to key in. Opened by
+ * the calculator button under the GSTR-3B upload box; everything is filled from
+ * the files and ledgers loaded and every figure can be changed. Nothing is sent
+ * anywhere and nothing is filed.
  *
  * Liability and credit are the figures as the returns report them, so credit
- * and debit notes are already inside them.
+ * and debit notes are already inside them. ITC on reverse-charge supplies is
+ * taken to reach the credit ledger only after the return is filed, so it is not
+ * used to pay this month's tax (an assumption: the panel says so).
  */
 
 const W_HEADS = [['igst', 'Integrated tax'], ['cgst', 'Central tax'], ['sgst', 'State/UT tax'], ['cess', 'Cess']];
@@ -33,7 +37,7 @@ function wBuildForm() {
       f === 'fee' && (h === 'igst' || h === 'cess') ? '<td class="num">—</td>' :
       `<td class="num"><input type="text" inputmode="decimal" class="w-in" id="w-${f}-${h}" value="" placeholder="0" aria-label="${esc(f + ' ' + name)}"></td>`).join('')}</tr>`).join('')
   }</tbody></table></div>`;
-  box.querySelectorAll('.w-in').forEach(i => i.addEventListener('input', wCompute));
+  box.querySelectorAll('.w-in').forEach(i => i.addEventListener('input', () => { i.dataset.edited = '1'; wCompute(); }));
 }
 
 function wRead() {
@@ -47,8 +51,12 @@ function wRead() {
   };
 }
 
-function wSet(f, vals) {
-  W_HEADS.forEach(([h]) => { const el = wIn(f, h); if (el) el.value = vals && vals[h] ? String(Math.round(vals[h] * 100) / 100) : ''; });
+function wSet(f, vals, force) {
+  W_HEADS.forEach(([h]) => {
+    const el = wIn(f, h);
+    if (!el || (el.dataset.edited && !force)) return;     // never overwrite what the user typed
+    el.value = vals && vals[h] ? String(Math.round(vals[h] * 100) / 100) : '';
+  });
 }
 
 /** From a GSTR-3B JSON: tax payable, reverse charge, interest, late fee, and the ITC this return adds. */
@@ -126,45 +134,126 @@ function wDownloadCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ── the month's figures from the files loaded above ───────────────────────
+const W_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const wFp = label => { const m = /^([A-Za-z]{3})-(\d{2})$/.exec(label || ''); const i = m ? W_MON.indexOf(m[1]) : -1; return i < 0 ? '' : String(i + 1).padStart(2, '0') + '20' + m[2]; };
+
+/** GSTR-1 tax payable by head, credit notes taken off (the file the extension builds already includes 1A and amendments). */
+function wFromR1(raw) {
+  const t = parseGSTR1(raw);
+  const m = Object.values(t)[0];
+  if (!m) return null;
+  const cess = [];
+  const itm = x => wNum((x.itm_det || {}).csamt);
+  (raw.b2b || []).forEach(s => (s.inv || []).forEach(i => (i.itms || []).forEach(x => cess.push(itm(x)))));
+  (raw.b2cs || []).forEach(r => cess.push(wNum(r.csamt)));
+  (raw.b2cl || []).forEach(r => (r.inv || []).forEach(i => (i.itms || []).forEach(x => cess.push(itm(x)))));
+  (raw.exp || []).forEach(r => (r.inv || []).forEach(i => (i.itms || []).forEach(x => cess.push(itm(x)))));
+  (raw.cdnr || []).forEach(s => (s.nt || []).forEach(n => (n.itms || []).forEach(x => cess.push(-itm(x)))));
+  (raw.cdnur || []).forEach(n => (n.itms || []).forEach(x => cess.push(-itm(x))));
+  if (raw.liab_adj) cess.push(wNum(raw.liab_adj.csamt));
+  return { igst: m.igst, cgst: m.cgst, sgst: m.sgst, cess: Math.round(cess.reduce((a, b) => a + b, 0) * 100) / 100, gstr1a: m.gstr1a || null };
+}
+
+function wMonths() {
+  const set = new Set();
+  ['r1', '2b', '3b'].forEach(k => Object.keys(files[k] || {}).forEach(l => set.add(l)));
+  return [...set].sort((a, b) => monthSortKey(a) - monthSortKey(b));
+}
+
+let wSelected = '';
+let wWanted = '';      // a month the extension asked for before its files had finished loading
+function wPrefill() {
+  const label = wSelected;
+  const status = [];
+  const chip = (ok, text) => status.push(`<span class="bk-badge ${ok ? 'ok' : 'warn'}">${esc(text)}</span>`);
+  if (!label) { document.getElementById('w-status').innerHTML = ''; wCompute(); return; }
+  const r1 = files.r1 && files.r1[label];
+  if (r1) {
+    const v = wFromR1(r1.data);
+    if (v) { wSet('liab', v); chip(true, v.gstr1a && v.gstr1a.state === 'unverified' ? 'GSTR-1 loaded, 1A not checked' : 'GSTR-1' + (v.gstr1a ? ' + 1A' : '') + ' loaded'); }
+  } else chip(false, 'GSTR-1 not loaded');
+  const fp = wFp(label);
+  const raw2b = Object.values(files['2b'] || {}).map(f => f.data);
+  if (files['2b'] && files['2b'][label]) {
+    const m = BooksRecon.itc2BMonths(raw2b).get(fp);
+    if (m) {
+      const H = ['igst', 'cgst', 'sgst', 'cess'];
+      const net = Object.fromEntries(H.map(h => [h, Math.round((m.available[h] - (m.reversalFound ? m.reversal[h] : 0)) * 100) / 100]));
+      wSet('itcNew', net); wSet('rcm', m.rcm);
+      chip(true, 'GSTR-2B loaded');
+      const rcmItc = H.reduce((t, h) => t + m.rcm[h], 0);
+      if (rcmItc > 0.005) chip(true, `Reverse charge ${money(rcmItc)}: its ITC comes after filing`);
+      if (m.notAvailable && H.some(h => m.notAvailable[h])) chip(true, 'ITC not available left out');
+    }
+  } else chip(false, 'GSTR-2B not loaded');
+  const credit = typeof ledgerMerged === 'function' ? ledgerMerged('credit') : null;
+  const cash = typeof ledgerMerged === 'function' ? ledgerMerged('cash') : null;
+  const last = m => (m ? (m.rows.length ? m.rows[m.rows.length - 1] : { bal: m.opening, iso: '' }) : null);
+  const dm = iso => (iso ? `${iso.slice(8)}/${iso.slice(5, 7)}` : '');
+  if (credit) { const l = last(credit); wSet('ledger', l.bal); chip(true, `Credit ledger${l.iso ? ' as on ' + dm(l.iso) : ''}`); } else chip(false, 'Credit ledger not loaded');
+  if (cash) { const l = last(cash); wSet('cash', l.bal); chip(true, `Cash ledger${l.iso ? ' as on ' + dm(l.iso) : ''}`); } else chip(false, 'Cash ledger not loaded');
+  document.getElementById('w-status').innerHTML = status.join('');
+  wCompute();
+}
+
 function wRefreshSources() {
-  const sel = document.getElementById('w-from3b');
-  const btn = document.getElementById('w-fill3b');
-  const ledBtn = document.getElementById('w-fillLedger');
+  const sel = document.getElementById('w-month');
   if (!sel) return;
-  const months = Object.keys(files['3b'] || {});
-  const keep = sel.value;
+  const months = wMonths();
   sel.innerHTML = months.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
-  if (months.includes(keep)) sel.value = keep;
-  sel.disabled = btn.disabled = !months.length;
-  ledBtn.disabled = typeof ledgerFiles === 'undefined' || !ledgerFiles.length;
+  if (wWanted && months.includes(wWanted)) { wSelected = wWanted; wWanted = ''; }
+  if (!months.includes(wSelected)) wSelected = months[months.length - 1] || '';
+  sel.value = wSelected; sel.disabled = !months.length;
+  document.getElementById('w-fill3b').disabled = !Object.keys(files['3b'] || {}).length;
+  document.getElementById('w-fillLedger').disabled = typeof ledgerFiles === 'undefined' || !ledgerFiles.length;
   document.getElementById('w-hint').textContent = months.length
-    ? `${months.length} GSTR-3B month${months.length === 1 ? '' : 's'} loaded: pick one to fill from.`
-    : 'Type the figures, or load a GSTR-3B above to fill from it.';
+    ? 'Filled from the returns and ledgers loaded; change any figure.'
+    : 'Load GSTR-1 and GSTR-2B for the month and the ledgers, or use "Prepare GSTR-3B" in the extension.';
+  wPrefill();
+}
+
+function wOpen(open) {
+  const panel = document.getElementById('card-3bwork'), btn = document.getElementById('btn-file3b');
+  const show = open === undefined ? panel.style.display === 'none' : open;
+  panel.style.display = show ? 'block' : 'none';
+  btn.setAttribute('aria-expanded', String(show));
+  if (show) { wRefreshSources(); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('card-3bwork')) return;
   wBuildForm(); wRefreshSources(); wCompute();
+  document.getElementById('btn-file3b').addEventListener('click', () => wOpen());
+  document.getElementById('w-month').addEventListener('change', e => {
+    wSelected = e.target.value;
+    document.querySelectorAll('.w-in').forEach(i => { delete i.dataset.edited; });   // a new month starts from its own figures
+    wPrefill();
+  });
   document.getElementById('w-fill3b').addEventListener('click', () => {
-    const f = files['3b'][document.getElementById('w-from3b').value];
+    const f = (files['3b'] || {})[wSelected];
     if (!f) return;
     const v = wFrom3B(f.data);
-    wSet('liab', v.liab); wSet('rcm', v.rcm); wSet('interest', v.interest); wSet('fee', v.fee); wSet('itcNew', v.itcNew);
+    wSet('liab', v.liab, true); wSet('rcm', v.rcm, true); wSet('interest', v.interest, true); wSet('fee', v.fee, true); wSet('itcNew', v.itcNew, true);
     wCompute();
   });
   document.getElementById('w-fillLedger').addEventListener('click', () => {
-    const credit = ledgerMerged('credit'), cash = ledgerMerged('cash');
-    const last = m => (m && m.rows.length ? m.rows[m.rows.length - 1].bal : (m ? m.opening : null));
-    if (credit) wSet('ledger', last(credit));
-    if (cash) wSet('cash', last(cash));
-    wCompute();
+    document.querySelectorAll('#w-form [id^="w-ledger-"], #w-form [id^="w-cash-"]').forEach(i => { delete i.dataset.edited; });
+    wPrefill();
   });
-  document.getElementById('w-reset').addEventListener('click', () => { document.querySelectorAll('.w-in').forEach(i => { i.value = ''; }); wCompute(); });
+  document.getElementById('w-reset').addEventListener('click', () => { document.querySelectorAll('.w-in').forEach(i => { i.value = ''; delete i.dataset.edited; }); wPrefill(); });
+  // The extension's "Prepare GSTR-3B" run asks for this panel to open on its month.
+  window.addEventListener('message', e => {
+    if (e.source !== window || e.origin !== location.origin || !e.data || e.data.type !== 'GSTR_PREPARE_3B') return;
+    const label = `${W_MON[Number(e.data.month) - 1]}-${String(e.data.year).slice(2)}`;
+    wWanted = label;
+    wOpen(true);          // opens and refreshes; a month still loading is picked up as its files arrive
+  });
 });
 
 (function () {
   const original = refreshBooksControls;
   refreshBooksControls = function () { original(); if (typeof wRefreshSources === 'function') wRefreshSources(); };
   const l = refreshLedgers;
-  refreshLedgers = function () { l(); if (typeof wRefreshSources === 'function') wRefreshSources(); };
+  refreshLedgers = function () { l(); if (typeof wRefreshSources === 'function' && document.getElementById('w-month')) wRefreshSources(); };
 })();
