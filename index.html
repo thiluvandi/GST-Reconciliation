@@ -163,6 +163,22 @@
     <div id="itc-notices" class="notice-list"></div>
   </div>
   <div id="itc-results" style="display:none"></div>
+
+  <!-- ── Electronic credit and cash ledgers ───────────────────────────── -->
+  <div class="section-title" style="margin-top:36px">GST Ledgers: credit and cash</div>
+  <div class="upload-card" id="card-ledger" style="max-width:none">
+    <p class="books-help">Month by month, the Electronic Credit Ledger and Electronic Cash Ledger with a roll-forward check (opening + credits − debits = closing), and the credit ledger's credits against GSTR-3B. Nothing is written anywhere.</p>
+    <div class="books-actions">
+      <label class="btn-run" for="file-ledger" style="cursor:pointer">
+        <input type="file" accept=".json" id="file-ledger" multiple hidden>
+        + Add ledger files
+      </label>
+      <span class="run-hint" id="ledger-hint">Add the credit and cash ledger files, or use "Send to Reconciliation" in the extension.</span>
+    </div>
+    <div class="chips" id="ledger-chips"></div>
+    <div id="ledger-notices" class="notice-list"></div>
+  </div>
+  <div id="ledger-results" style="display:none"></div>
 </main>
 
 <footer class="site-foot">
@@ -180,6 +196,8 @@
 <script src="src/tally-ui.js"></script>
 <script src="src/sales-ui.js"></script>
 <script src="src/itc-ui.js"></script>
+<script src="src/ledgers.js"></script>
+<script src="src/ledger-ui.js"></script>
 <script src="src/info.js"></script>
 </body>
 </html>
