@@ -20,8 +20,7 @@
     pop = document.createElement('div');
     pop.className = 'info-pop';
     pop.setAttribute('role', 'dialog');
-    // A button made from a hint reads the hint's current text, as the page keeps changing it.
-    String(btn._src ? btn._src.textContent.trim() : (btn.dataset.info || '')).split('\n\n').forEach(t => {
+    String(btn.dataset.info || '').split('\n\n').forEach(t => {
       const p = document.createElement('p'); p.textContent = t; pop.appendChild(p);
     });
     document.body.appendChild(pop);
@@ -65,22 +64,7 @@
     });
   }
 
-  // Hints beside buttons ("Load GSTR-2B above, then…"): hidden, with their
-  // current text behind an "i". The page rewrites them as files load, so the
-  // button follows the span and disappears while the hint is empty.
-  function foldHints() {
-    document.querySelectorAll('.run-hint[data-fold]').forEach(span => {
-      const b = makeButton('');
-      b._src = span;
-      span.after(b);
-      const sync = () => { b.hidden = !span.textContent.trim(); };
-      sync();
-      new MutationObserver(sync).observe(span, { childList: true, characterData: true, subtree: true });
-    });
-  }
-
   function start() {
-    foldHints();
     fold(document.body);
     new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) fold(n); })))
       .observe(document.body, { childList: true, subtree: true });

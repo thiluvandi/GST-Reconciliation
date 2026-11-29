@@ -73,7 +73,7 @@
     <button class="btn-run" id="btn-run" disabled>Run Reconciliation</button>
     <button class="btn-reset" id="btn-reset">Reset</button>
     <button type="button" class="info-btn" aria-label="More information" aria-expanded="false" data-info="Upload GSTR-1, GSTR-2B and GSTR-3B JSON files, up to 12 months each, to generate a full-year reconciliation. Your files are processed in your browser and never uploaded.">i</button>
-    <span class="run-hint" data-fold id="run-hint">Add at least one file for each of GSTR-1, GSTR-2B, and GSTR-3B to proceed.</span>
+    <span class="run-hint" id="run-hint">Add at least one file for each of GSTR-1, GSTR-2B, and GSTR-3B to proceed.</span>
   </div>
 
   <div id="results">
@@ -124,7 +124,7 @@
       </div>
       <button type="button" class="btn-run" id="btn-tally-import">Import from Tally</button>
       <button type="button" class="btn-reset" id="btn-books-run" disabled>Reconcile with books</button>
-      <span class="run-hint" data-fold id="books-hint">Load GSTR-2B above, then import your purchase register from Tally.</span>
+      <span class="run-hint" id="books-hint">Load GSTR-2B above, then import your purchase register from Tally.</span>
     </div>
     <div class="ext-status" id="ext-status"></div>
     <div id="books-notices" class="notice-list"></div>
@@ -146,7 +146,7 @@
     <p class="books-help">Compare the GSTR-1 files loaded above with the sales in your Tally books: invoice by invoice where GSTR-1 lists invoices, and month by month for B2C sales. Nothing is written to Tally.</p>
     <div class="books-actions">
       <button type="button" class="btn-run" id="btn-sales-import" disabled>Import sales from Tally</button>
-      <span class="run-hint" data-fold id="sales-hint">Load GSTR-1 above, then import your sales from Tally.</span>
+      <span class="run-hint" id="sales-hint">Load GSTR-1 above, then import your sales from Tally.</span>
     </div>
     <div id="sales-notices" class="notice-list"></div>
   </div>
@@ -158,7 +158,7 @@
     <p class="books-help">Month by month, the ITC claimed in GSTR-3B against the ITC available in GSTR-2B and the input tax in your Tally purchase books, by tax head. 3B vs 2B appears as soon as both are loaded above. Nothing is written to Tally.</p>
     <div class="books-actions">
       <button type="button" class="btn-run" id="btn-itc-import" disabled>Import purchases from Tally</button>
-      <span class="run-hint" data-fold id="itc-hint">Load GSTR-3B (and GSTR-2B) above, then import your purchases from Tally.</span>
+      <span class="run-hint" id="itc-hint">Load GSTR-3B (and GSTR-2B) above, then import your purchases from Tally.</span>
     </div>
     <div id="itc-notices" class="notice-list"></div>
   </div>

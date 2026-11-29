@@ -512,5 +512,3 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .summary-card[data-target]:hover, .summary-card[data-target]:focus-visible { border-color: var(--accent); transform: translateY(-1px); outline: none; }
 .jump-flash { animation: jumpflash 1.6s ease-out; }
 @keyframes jumpflash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
-.run-hint[data-fold] { display: none; }
-.info-btn[hidden] { display: none; }
