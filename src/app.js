@@ -137,8 +137,6 @@ function runRecon() {
     buildSalesReconTable('tbl-recon-sales', g1, g3b, months);
     buildITCReconTable('tbl-recon-itc',    g2b, g3b, months);
 
-    document.body.classList.add('has-results');
-    document.getElementById('placeholder').style.display = 'none';
     document.getElementById('results').style.display     = 'block';
     document.getElementById('btn-download').style.display = 'inline-block';
 
@@ -158,15 +156,11 @@ function resetAll() {
   });
   document.getElementById('btn-run').disabled               = true;
   document.getElementById('run-hint').textContent           = 'Add at least one file for each of GSTR-1, GSTR-2B, and GSTR-3B to proceed.';
-  document.getElementById('placeholder').style.display      = 'block';
   document.getElementById('results').style.display          = 'none';
   document.getElementById('btn-download').style.display     = 'none';
   document.getElementById('summary-cards').innerHTML        = '';
   clearNotices();
   reconData = null;
-  document.body.classList.remove('has-results');
-  if (typeof resetTiles === 'function') resetTiles(['summary', 'tables', 'recon']);
-  if (typeof showView === 'function') { showView('home'); if (location.hash) location.hash = ''; }
 }
 
 // ── Notices (errors & warnings) ─────────────────────────────────────────────
