@@ -114,23 +114,24 @@ function buildSalesTable(tableId, monthData, months) {
 function build2BTable(tableId, monthData, months) {
   const tbl = document.getElementById(tableId);
   tbl.innerHTML = '';
-  buildThead(tbl, ['Month', 'CGST', 'SGST', 'IGST', 'Total ITC']);
+  buildThead(tbl, ['Month', 'CGST', 'SGST', 'IGST', 'Cess', 'Total ITC']);
 
   const tbody = tbl.createTBody();
-  let tC = 0, tS = 0, tI = 0;
+  let tC = 0, tS = 0, tI = 0, tX = 0;
 
   months.forEach(m => {
-    const d = monthData[m] || { cgst: 0, sgst: 0, igst: 0 };
-    tC += d.cgst; tS += d.sgst; tI += d.igst;
+    const d = monthData[m] || { cgst: 0, sgst: 0, igst: 0, cess: 0 };
+    const x = d.cess || 0;
+    tC += d.cgst; tS += d.sgst; tI += d.igst; tX += x;
 
     const tr = tbody.insertRow();
-    [m, fmt(d.cgst), fmt(d.sgst), fmt(d.igst), fmt(d.cgst + d.sgst + d.igst)]
+    [m, fmt(d.cgst), fmt(d.sgst), fmt(d.igst), fmt(x), fmt(d.cgst + d.sgst + d.igst + x)]
       .forEach(v => { tr.insertCell().textContent = v; });
   });
 
   const ttr = tbody.insertRow();
   ttr.classList.add('total-row');
-  ['Total', fmt(tC), fmt(tS), fmt(tI), fmt(tC + tS + tI)]
+  ['Total', fmt(tC), fmt(tS), fmt(tI), fmt(tX), fmt(tC + tS + tI + tX)]
     .forEach(v => { ttr.insertCell().textContent = v; });
 }
 
@@ -185,10 +186,10 @@ function buildITCReconTable(tableId, g2b, g3b, months) {
   const tbody = tbl.createTBody();
 
   months.forEach(m => {
-    const d2  = g2b[m] || { cgst: 0, sgst: 0, igst: 0 };
-    const d3  = g3b[m] || { itc_cgst: 0, itc_sgst: 0, itc_igst: 0 };
-    const t2  = d2.cgst + d2.sgst + d2.igst;
-    const t3  = d3.itc_cgst + d3.itc_sgst + d3.itc_igst;
+    const d2  = g2b[m] || { cgst: 0, sgst: 0, igst: 0, cess: 0 };
+    const d3  = g3b[m] || { itc_cgst: 0, itc_sgst: 0, itc_igst: 0, itc_cess: 0 };
+    const t2  = d2.cgst + d2.sgst + d2.igst + (d2.cess || 0);
+    const t3  = d3.itc_cgst + d3.itc_sgst + d3.itc_igst + (d3.itc_cess || 0);
     const diff  = t2 - t3;
     const match = Math.abs(diff) < 1;
 
@@ -221,13 +222,13 @@ function buildSummaryCards(containerId, g1, g2b, g3b, months) {
 
     totalSales1  += (d1.taxable || 0) + (d1.cgst || 0) + (d1.sgst || 0) + (d1.igst || 0);
     totalSales3b += (d3.taxable || 0) + (d3.cgst || 0) + (d3.sgst || 0) + (d3.igst || 0);
-    total2b      += (d2b.cgst   || 0) + (d2b.sgst || 0) + (d2b.igst || 0);
-    total3bItc   += (d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0);
+    total2b      += (d2b.cgst   || 0) + (d2b.sgst || 0) + (d2b.igst || 0) + (d2b.cess || 0);
+    total3bItc   += (d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0) + (d3.itc_cess || 0);
 
     const salesDiff = ((d1.cgst || 0) + (d1.sgst || 0) + (d1.igst || 0))
                     - ((d3.cgst || 0) + (d3.sgst || 0) + (d3.igst || 0));
-    const itcDiff   = ((d2b.cgst || 0) + (d2b.sgst || 0) + (d2b.igst || 0))
-                    - ((d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0));
+    const itcDiff   = ((d2b.cgst || 0) + (d2b.sgst || 0) + (d2b.igst || 0) + (d2b.cess || 0))
+                    - ((d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0) + (d3.itc_cess || 0));
 
     if (Math.abs(salesDiff) >= 1 || Math.abs(itcDiff) >= 1) mismatches++;
   });

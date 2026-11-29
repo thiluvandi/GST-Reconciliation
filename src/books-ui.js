@@ -198,6 +198,7 @@ function renderBooksResult(r) {
     ${typeof only2bSectionHTML === 'function'
       ? only2bSectionHTML(r)
       : section('In GSTR-2B, not in books', 'bad', 'The supplier reported these but they are not in your purchase register. ITC can usually only be claimed once they are booked.', only2bCols, r.only2b)}
+    ${r.amendments && (r.amendments.replaced || r.amendments.noOriginal) ? `<p class="bk-note">${r.amendments.replaced ? `${r.amendments.replaced} amended document${r.amendments.replaced === 1 ? '' : 's'} (B2BA, CDNRA, ECOA) replaced the original${r.amendments.replaced === 1 ? '' : 's'} found in the loaded GSTR-2B files, so only the corrected version is matched.` : ''}${r.amendments.noOriginal ? ` ${r.amendments.noOriginal} amendment${r.amendments.noOriginal === 1 ? '' : 's'} replace${r.amendments.noOriginal === 1 ? 's' : ''} an invoice from an earlier month that is not loaded; ${r.amendments.noOriginal === 1 ? 'it is' : 'they are'} matched under the original invoice number as well as the new one.` : ''}</p>` : ''}
     ${suppliersSectionHTML(r)}
     ${section('In books, not in GSTR-2B', 'bad', 'In your purchase register with a GSTIN, but the supplier has not reported them (yet).', onlyBooksCols, r.onlyBooks)}
     ${section('In books, no usable GSTIN, no match', 'warn', 'No valid GSTIN to match on and nothing in 2B fits. May be unregistered suppliers, or a missing GSTIN.', onlyBooksCols, r.noGstin)}

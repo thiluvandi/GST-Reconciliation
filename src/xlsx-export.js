@@ -107,7 +107,7 @@ function writeSalesTable(sheet, startRow, startCol, months, monthData) {
  */
 function writeItcTable(sheet, startRow, startCol, months, monthData) {
   const c = startCol;
-  const headers = ['Months', 'CGST', 'SGST', 'IGST', 'Total Amount'];
+  const headers = ['Months', 'CGST', 'SGST', 'IGST', 'Cess', 'Total Amount'];
   headers.forEach((h, i) => {
     const cell = sheet.getCell(startRow, c + i);
     cell.value = h;
@@ -117,22 +117,23 @@ function writeItcTable(sheet, startRow, startCol, months, monthData) {
   const firstDataRow = startRow + 1;
   months.forEach((m, idx) => {
     const row = firstDataRow + idx;
-    const d = monthData[m] || { cgst: 0, sgst: 0, igst: 0 };
+    const d = monthData[m] || { cgst: 0, sgst: 0, igst: 0, cess: 0 };
     sheet.getCell(row, c).value = m;
     styleDataCell(sheet.getCell(row, c));
     sheet.getCell(row, c + 1).value = d.cgst || 0;
     sheet.getCell(row, c + 2).value = d.sgst || 0;
     sheet.getCell(row, c + 3).value = d.igst || 0;
-    [1, 2, 3].forEach(off => styleDataCell(sheet.getCell(row, c + off), NUMFMT_ROW));
-    const totalCell = sheet.getCell(row, c + 4);
-    totalCell.value = { formula: `SUM(${sheet.getCell(row, c + 1).address}:${sheet.getCell(row, c + 3).address})` };
+    sheet.getCell(row, c + 4).value = d.cess || 0;
+    [1, 2, 3, 4].forEach(off => styleDataCell(sheet.getCell(row, c + off), NUMFMT_ROW));
+    const totalCell = sheet.getCell(row, c + 5);
+    totalCell.value = { formula: `SUM(${sheet.getCell(row, c + 1).address}:${sheet.getCell(row, c + 4).address})` };
     styleDataCell(totalCell, NUMFMT_ROW);
   });
 
   const totalRow = firstDataRow + months.length;
   sheet.getCell(totalRow, c).value = 'Total';
   styleTotalCell(sheet.getCell(totalRow, c));
-  for (let off = 1; off <= 4; off++) {
+  for (let off = 1; off <= 5; off++) {
     const colLetter = sheet.getCell(firstDataRow, c + off).address.replace(/\d+$/, '');
     const cell = sheet.getCell(totalRow, c + off);
     if (months.length > 0) {
@@ -167,7 +168,7 @@ function buildWorkingsSheet(wb, g1, g2b, g3b, months) {
   sheet.columns = [
     { width: 12 }, { width: 16 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 16 },
     { width: 3 },
-    { width: 12 }, { width: 16 }, { width: 12 }, { width: 12 }, { width: 16 },
+    { width: 12 }, { width: 16 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 16 },
   ];
 
   const n = months.length;
@@ -185,7 +186,7 @@ function buildWorkingsSheet(wb, g1, g2b, g3b, months) {
   const g3bItc = {};
   months.forEach(m => {
     const d = g3b[m] || {};
-    g3bItc[m] = { cgst: d.itc_cgst || 0, sgst: d.itc_sgst || 0, igst: d.itc_igst || 0 };
+    g3bItc[m] = { cgst: d.itc_cgst || 0, sgst: d.itc_sgst || 0, igst: d.itc_igst || 0, cess: d.itc_cess || 0 };
   });
   writeItcTable(sheet, layout.g1TitleRow + 1, 8, months, g3bItc);
 
@@ -249,7 +250,7 @@ function buildReconciliationSheet(wb, g1, g2b, g3b, months, fy, layout) {
   const itcTitleRow = salesFirstRow + months.length + 1;
   sectionTitle(sheet, `A${itcTitleRow}`, 'B. ITC Reconciliation: GSTR-2B vs GSTR-3B ITC Claimed');
   const itcHeaderRow = itcTitleRow + 1;
-  const itcHeaders = ['Month', '2B CGST', '2B SGST', '2B IGST', '2B Total', '3B ITC Total', 'Difference', 'Status'];
+  const itcHeaders = ['Month', '2B CGST', '2B SGST', '2B IGST', '2B Cess', '2B Total', '3B ITC Total', 'Difference', 'Status'];
   itcHeaders.forEach((h, i) => {
     const cell = sheet.getCell(itcHeaderRow, 1 + i);
     cell.value = h;
@@ -262,10 +263,10 @@ function buildReconciliationSheet(wb, g1, g2b, g3b, months, fy, layout) {
     const b2Row   = layout.itc2bDataStart + idx;   // Workings!I..K (cgst,sgst,igst) for 2B
     const b3ItcRow = layout.itc3bDataStart + idx;  // Workings!I..K for 3B ITC claimed
 
-    const d2 = g2b[m] || { cgst: 0, sgst: 0, igst: 0 };
-    const d3 = g3b[m] || { itc_cgst: 0, itc_sgst: 0, itc_igst: 0 };
-    const t2 = d2.cgst + d2.sgst + d2.igst;
-    const t3 = (d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0);
+    const d2 = g2b[m] || { cgst: 0, sgst: 0, igst: 0, cess: 0 };
+    const d3 = g3b[m] || { itc_cgst: 0, itc_sgst: 0, itc_igst: 0, itc_cess: 0 };
+    const t2 = d2.cgst + d2.sgst + d2.igst + (d2.cess || 0);
+    const t3 = (d3.itc_cgst || 0) + (d3.itc_sgst || 0) + (d3.itc_igst || 0) + (d3.itc_cess || 0);
     const diff = t2 - t3;
     const match = Math.abs(diff) < 1;
 
@@ -274,22 +275,23 @@ function buildReconciliationSheet(wb, g1, g2b, g3b, months, fy, layout) {
     sheet.getCell(row, 2).value = { formula: `Workings!I${b2Row}` };
     sheet.getCell(row, 3).value = { formula: `Workings!J${b2Row}` };
     sheet.getCell(row, 4).value = { formula: `Workings!K${b2Row}` };
-    [2, 3, 4].forEach(col => styleDataCell(sheet.getCell(row, col), NUMFMT_ROW));
+    sheet.getCell(row, 5).value = { formula: `Workings!L${b2Row}` };
+    [2, 3, 4, 5].forEach(col => styleDataCell(sheet.getCell(row, col), NUMFMT_ROW));
 
-    const totalCell = sheet.getCell(row, 5);
-    totalCell.value = { formula: `SUM(B${row}:D${row})` };
+    const totalCell = sheet.getCell(row, 6);
+    totalCell.value = { formula: `SUM(B${row}:E${row})` };
     styleDataCell(totalCell, NUMFMT_ROW);
 
-    const itcTotalCell = sheet.getCell(row, 6);
-    itcTotalCell.value = { formula: `SUM(Workings!I${b3ItcRow}:K${b3ItcRow})` };
+    const itcTotalCell = sheet.getCell(row, 7);
+    itcTotalCell.value = { formula: `SUM(Workings!I${b3ItcRow}:L${b3ItcRow})` };
     styleDataCell(itcTotalCell, NUMFMT_ROW);
 
-    const diffCell = sheet.getCell(row, 7);
-    diffCell.value = { formula: `E${row}-F${row}` };
+    const diffCell = sheet.getCell(row, 8);
+    diffCell.value = { formula: `F${row}-G${row}` };
     styleDataCell(diffCell, NUMFMT_ROW);
     diffCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: match ? XLSX_COLORS.matchFill : XLSX_COLORS.mismatchFill } };
 
-    const statusCell = sheet.getCell(row, 8);
+    const statusCell = sheet.getCell(row, 9);
     statusCell.value = match ? '✓ Match' : '⚠ Mismatch';
     styleDataCell(statusCell);
   });
@@ -306,7 +308,9 @@ function buildNotesSheet(wb) {
   const notes = [
     '• GSTR-1 figures are aggregated from: B2B, B2CS, B2CL, Export invoices (less CDNR/CDNUR credit notes).',
     "• GSTR-3B figures are from the 'osup_det' (taxable outward supplies) section.",
-    '• GSTR-2B ITC figures aggregate all eligible ITC from B2B, IMPG, IMPGSEZ (less CDNR credit notes).',
+    '• GSTR-2B ITC: eligible ITC from B2B, ECO, CDNR (credit notes subtracted), IMPG, IMPGSEZ and ISD, including cess, less the ITC Reversal section. Reverse charge and ITC the portal marks not available are left out.',
+    '• Amendments (B2BA, CDNRA, ECOA, ISDA) count as the change against the original document they replace; if the original is in a month that is not loaded, the full amended value is counted.',
+    '• GSTR-3B ITC: table 4A without reverse charge (imports of services, inward supplies liable to reverse charge), less the table 4B reversals, including cess.',
     '• Differences < ₹1 are treated as rounding and marked as Match.',
     '• Amber cells in the Reconciliation sheet indicate values that need investigation.',
     '• Common reasons for Sales mismatch: amendments filed in a later period, timing differences.',

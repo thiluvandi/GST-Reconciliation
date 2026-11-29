@@ -118,17 +118,18 @@ function itcRowsHTML(m, label, bold) {
 }
 
 function itcExtrasHTML(r) {
-  const rows = r.months.filter(m => [m.rcm3b, m.reversed, m.rcm2b, m.notAvailable2b].some(t => t && Math.abs(tot(t)) > 0.005));
+  const rows = r.months.filter(m => [m.rcm3b, m.reversed, m.rcm2b, m.notAvailable2b, m.reversal2b, m.rejected2b].some(t => t && Math.abs(tot(t)) > 0.005) || m.rejectedCount);
   if (!rows.length) return '';
   const body = rows.map(m => `<tr><td><b>${esc(m.label)}</b></td>
     ${cell(m.rcm3b && tot(m.rcm3b))}${cell(m.reversed && tot(m.reversed))}${cell(m.net3b && tot(m.net3b))}
-    ${cell(m.rcm2b && tot(m.rcm2b))}${cell(m.notAvailable2b && tot(m.notAvailable2b))}</tr>`).join('');
+    ${cell(m.rcm2b && tot(m.rcm2b))}${cell(m.reversal2b && tot(m.reversal2b))}${cell(m.notAvailable2b && tot(m.notAvailable2b))}${cell(m.rejected2b && tot(m.rejected2b))}</tr>`).join('');
+  const amends = r.months.reduce((n, m) => n + m.amendReplaced + (m.amendByPortal || 0), 0), noOrig = r.months.reduce((n, m) => n + m.amendNoOriginal, 0);
   return `<details class="table-wrap bk-details">
-    <summary>Not in the comparison: reverse charge, reversals, ITC not available<span class="bk-badge warn">${rows.length}</span></summary>
-    <p class="bk-note" style="padding:0 14px">Reverse charge is paid in cash and never shows in GSTR-2B, so it is left out above. Reversals (3B table 4B) are shown here with the net ITC 3B ends up with. "Not available" is ITC GSTR-2B lists but marks ineligible (e.g. place of supply, time limit).</p>
+    <summary>Not in the comparison: reverse charge, reversals, ITC not available, rejected<span class="bk-badge warn">${rows.length}</span></summary>
+    <p class="bk-note" style="padding:0 14px">Reverse charge is paid in cash and never shows in GSTR-2B, so it is left out above. Reversals: 3B table 4B against the ITC Reversal section of GSTR-2B (the original ITC of amended documents sits here). "Not available" is ITC GSTR-2B lists but marks ineligible (e.g. place of supply, time limit). "Rejected" is what you rejected in the portal's invoice management; it is not ITC.${amends ? ` ${amends} amendment${amends === 1 ? '' : 's'} in the files above: each counts in full, with the original it replaces taken off under reversal.` : ''}${noOrig ? ` ${noOrig} amendment${noOrig === 1 ? '' : 's'} in a file without the portal's summary replace${noOrig === 1 ? 's' : ''} an invoice from a month that is not loaded; the full amended value is counted.` : ''}</p>
     <div style="overflow-x:auto"><table class="bk-table sm-table"><thead><tr><th>Month</th>
       <th class="num">Reverse charge · 3B</th><th class="num">Reversed · 3B 4B</th><th class="num">Net ITC · 3B</th>
-      <th class="num">Reverse charge · 2B</th><th class="num">Not available · 2B</th></tr></thead><tbody>${body}</tbody></table></div>
+      <th class="num">Reverse charge · 2B</th><th class="num">Reversal · 2B</th><th class="num">Not available · 2B</th><th class="num">Rejected · 2B</th></tr></thead><tbody>${body}</tbody></table></div>
   </details>`;
 }
 

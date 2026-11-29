@@ -102,10 +102,16 @@
     const out = [];
     const fp = portalFp(inner.rtnprd || inner.retPrd || (raw && (raw.rtnprd || raw.retPrd)));   // the 2B month, MMYYYY
 
-    const pushInv = (sup, r, kind) => {
+    // Amendment sections (B2BA, CDNRA, ECOA) list the corrected document in
+    // full and name the one it replaces. Field names are the portal's:
+    // oinvnum/oinvdt on invoices, ontnum/ontdt on notes (alternates accepted).
+    const pushInv = (sup, r, kind, amend) => {
       const taxable = amt(r, 'txval'), igst = amt(r, 'igst'), cgst = amt(r, 'cgst'), sgst = amt(r, 'sgst'), cess = amt(r, 'cess');
+      const origNo = amend ? (r.oinvnum || r.oinum || r.ontnum || r.odocnum || '') : '';
       out.push({
         src: '2b', kind, fp,
+        amendment: !!amend,
+        orig: amend ? { no: origNo || (kind === 'INV' ? (r.inum || r.docnum || '') : (r.ntnum || '')), date: parseDate(r.oinvdt || r.oidt || r.ontdt || r.odocdt) } : null,
         ctin: cleanGstin(sup.ctin), party: sup.trdnm || '',
         no: kind === 'INV' ? (r.inum || r.docnum || '') : (r.ntnum || ''),
         date: parseDate(r.dt || r.docdt),
@@ -118,12 +124,43 @@
       });
     };
 
-    ['b2b', 'b2ba', 'ecom'].forEach(k => (doc[k] || []).forEach(sup => (sup.inv || []).forEach(r => pushInv(sup, r, 'INV'))));
-    ['cdnr', 'cdnra'].forEach(k => (doc[k] || []).forEach(sup => (sup.nt || []).forEach(r => {
+    [['b2b', false], ['ecom', false], ['b2ba', true], ['ecoa', true], ['ecoma', true], ['ecomba', true]]
+      .forEach(([k, amend]) => (doc[k] || []).forEach(sup => (sup.inv || []).forEach(r => pushInv(sup, r, 'INV', amend))));
+    [['cdnr', false], ['cdnra', true]].forEach(([k, amend]) => (doc[k] || []).forEach(sup => (sup.nt || []).forEach(r => {
       // A debit note raised by the supplier increases what we owe → behaves like a purchase invoice.
-      pushInv(sup, r, r.typ === 'D' ? 'INV' : 'CN');
+      pushInv(sup, r, r.typ === 'D' ? 'INV' : 'CN', amend);
     })));
     return out;
+  }
+
+  const sameDoc = (a, b, no) => a.kind === b.kind && (a.ctin || '') === (b.ctin || '') && normInvoiceNo(a.no) === normInvoiceNo(no);
+
+  /**
+   * Find the document an amendment replaces among all 2B records loaded (the
+   * original may be in an earlier month's file). Returns the original or null.
+   */
+  function originalOf(a, recs) {
+    if (!a.amendment || !a.orig || !a.orig.no) return null;
+    const cands = recs.filter(o => o !== a && sameDoc(o, { kind: a.kind, ctin: a.ctin }, a.orig.no));
+    // Prefer a record from an earlier-or-same month, and a non-amendment over an earlier amendment.
+    cands.sort((x, y) => (x.amendment ? 1 : 0) - (y.amendment ? 1 : 0));
+    return cands[0] || null;
+  }
+
+  /**
+   * An amendment replaces its original: the original is dropped so only the
+   * corrected document is matched against the books. Amendments whose original
+   * isn't among the loaded files stay as they are (and are counted).
+   */
+  function resolveAmendments(recs) {
+    const gone = new Set();
+    let noOriginal = 0, replaced = 0;
+    recs.forEach(a => {
+      if (!a.amendment) return;
+      const o = originalOf(a, recs);
+      if (o) { gone.add(o); replaced++; } else noOriginal++;
+    });
+    return { recs: recs.filter(k => !gone.has(k)), replaced, noOriginal };
   }
 
   function normaliseBooks(rows) {
@@ -170,12 +207,14 @@
    * and never show as "in books, not in 2B".
    */
   function reconcile(raw2b, booksRows) {
-    const recs = (Array.isArray(raw2b) ? raw2b : [raw2b]).flatMap(flatten2B);
+    const amend = resolveAmendments((Array.isArray(raw2b) ? raw2b : [raw2b]).flatMap(flatten2B));
+    const recs = amend.recs;
     const rows = booksRows || [];
-    if (!rows.some(r => r && r.lookback)) return matchRecords(recs, normaliseBooks(rows));
+    const done = r => { r.amendments = { replaced: amend.replaced, noOriginal: amend.noOriginal }; return r; };
+    if (!rows.some(r => r && r.lookback)) return done(matchRecords(recs, normaliseBooks(rows)));
     const first = matchRecords(recs, normaliseBooks(rows));
     const paired = new Set(first.matched.concat(first.differs, first.probable, first.possible).map(e => e.books.idx));
-    const r = matchRecords(recs, normaliseBooks(rows.filter((row, i) => !row.lookback || paired.has(i))));
+    const r = done(matchRecords(recs, normaliseBooks(rows.filter((row, i) => !row.lookback || paired.has(i)))));
     r.matched.concat(r.differs, r.probable, r.possible).forEach(e => {
       if (!e.books.lookback) return;
       const when = isoDate(e.books.voucherDate || e.books.date).split('-').reverse().join('-');
@@ -205,9 +244,15 @@
 
     // Index 2B by (kind|gstin|normalised no) for tier 1.
     const idx2b = new Map();
+    const index = (k, no) => {
+      const key = `${k.kind}|${k.ctin}|${normInvoiceNo(no)}`;
+      const list = idx2b.get(key) || idx2b.set(key, []).get(key);
+      if (!list.includes(k)) list.push(k);
+    };
     recs.forEach(k => {
-      const key = `${k.kind}|${k.ctin}|${normInvoiceNo(k.no)}`;
-      (idx2b.get(key) || idx2b.set(key, []).get(key)).push(k);
+      index(k, k.no);
+      // An amendment that renumbered the document is still the one the books carry under the old number.
+      if (k.amendment && k.orig && k.orig.no) index(k, k.orig.no);
     });
 
     // Tier 1 — GSTIN + invoice number. Where several candidates share the key
@@ -415,25 +460,106 @@
     };
   }
 
-  /** GSTR-2B ITC for one month, split the way table 4 of 3B is. */
-  function flatten2BItc(raw) {
+  /** ISD documents (sections isd, isda) as records shaped like the others; credit notes are kind CN. */
+  function flattenISD(raw) {
     const inner = (raw && raw.data) || raw || {};
-    const fp = portalFp(inner.rtnprd || inner.retPrd || (raw && (raw.rtnprd || raw.retPrd)));
     const doc = inner.docdata || {};
-    const out = { fp, other: zeroHeads(), imports: zeroHeads(), isd: zeroHeads(), rcm: zeroHeads(), notAvailable: zeroHeads(), notAvailableCount: 0 };
-    flatten2B(raw).forEach(k => {
-      const sign = k.kind === 'CN' ? -1 : 1;
-      if (k.reverseCharge) addHeads(out.rcm, k, sign);
-      else if (!k.itcAvailable) { addHeads(out.notAvailable, k, sign); out.notAvailableCount++; }
-      else addHeads(out.other, k, sign);
-    });
-    ['impg', 'impgsez'].forEach(key => (doc[key] || []).forEach(r => addHeads(out.imports, { igst: r.igst, cess: r.cess })));
-    (doc.isd || doc.isda || []).forEach(sup => (sup.doclist || [sup]).forEach(d => {
-      if (d.itcelg === 'N') return;
-      addHeads(out.isd, d, /CN/i.test(d.doctyp || '') ? -1 : 1);
-    }));
-    out.available = addHeads(addHeads(addHeads(zeroHeads(), out.other), out.imports), out.isd);
+    const out = [];
+    [['isd', false], ['isda', true]].forEach(([key, amend]) => (doc[key] || []).forEach(sup => (sup.doclist || sup.docs || [sup]).forEach(d => {
+      // The portal's document types: ISDI = ISD invoice, ISDC = ISD credit note.
+      const cn = /ISDC|CN|credit/i.test(String(d.doctyp || d.typ || ''));
+      out.push({
+        src: '2b', section: 'ISD', kind: cn ? 'CN' : 'INV', ctin: cleanGstin(sup.ctin), party: sup.trdnm || '',
+        no: d.docnum || d.inum || d.ntnum || '', date: parseDate(d.docdt || d.dt),
+        igst: num(d.igst), cgst: num(d.cgst), sgst: num(d.sgst), cess: num(d.cess),
+        itcAvailable: !(d.itcelg === 'N' || d.itcavl === 'N'),
+        amendment: amend, orig: amend ? { no: d.odocnum || d.oinvnum || d.docnum || '', date: parseDate(d.odocdt || d.oinvdt) } : null,
+      });
+    })));
     return out;
+  }
+
+  /**
+   * Total of a GSTR-2B itcsumm block (itcrev, itcRejected…). Its sections —
+   * nonrevsup, isdsup, revsup, imports, othersup — each carry their own total
+   * heads next to the per-table breakdown, so only each section's own heads
+   * are added (adding the breakdown too would count everything twice).
+   */
+  function sumSummBlock(block, skip = []) {
+    const acc = zeroHeads();
+    Object.keys(block || {}).forEach(sec => {
+      const s = block[sec];
+      if (skip.includes(sec) || !s || typeof s !== 'object') return;
+      HEADS.forEach(h => { acc[h] = round2(acc[h] + num(s[h])); });
+    });
+    return acc;
+  }
+  const countDocsDeep = o => (Array.isArray(o) ? o.reduce((n, x) => n + (x && typeof x === 'object' && !Array.isArray(x) && (x.inum || x.ntnum || x.docnum || x.boenum) ? 1 : countDocsDeep(x)), 0)
+    : (o && typeof o === 'object' ? Object.values(o).reduce((n, x) => n + countDocsDeep(x), 0) : 0));
+
+  /**
+   * GSTR-2B ITC by month, split the way table 4 of 3B is, across all the files
+   * given (an amendment can sit in a later month than its original).
+   *   other / imports / isd  eligible ITC, B2B + CDN + ECO / IMPG + IMPGSEZ / ISD
+   *   rcm                    reverse charge, paid in cash, not input credit
+   *   notAvailable           ITC the portal marks ineligible (itcavl N)
+   *   reversal               the ITC Reversal section (read from itcsumm, see below)
+   * Amendments. A 2B file that carries the portal's own summary (itcsumm, 2B
+   * v4.x) lists an amended document in full under ITC available and puts the
+   * ITC of the original it replaces under ITC Reversal (itcsumm.itcrev). So
+   * the amendment counts in full and the reversal is the portal's figure:
+   * net = available − reversal = the change, even when the original's month
+   * isn't loaded. For older files without itcsumm, the original is looked up
+   * among the files loaded and only the change counts (the amendment's full
+   * value, flagged, when the original isn't loaded).
+   *
+   * Layout from the portal's published 2B response sample (v4.5): docdata
+   * sections b2b b2ba cdnr cdnra isd isda impg impgsez(boe) ecom ecoma itcrev;
+   * rejected documents in docRejdata and itcsumm.itcRejected. The reversal and
+   * rejected totals have not been checked against a real filed 2B that has
+   * them (the sample's numbers are made up).
+   */
+  function itc2BMonths(rawList) {
+    const list = Array.isArray(rawList) ? rawList : rawList ? [rawList] : [];
+    const months = new Map();
+    const bucketOf = fp => months.get(fp) || months.set(fp, {
+      fp, other: zeroHeads(), imports: zeroHeads(), isd: zeroHeads(), rcm: zeroHeads(), notAvailable: zeroHeads(), notAvailableCount: 0,
+      reversal: zeroHeads(), reversalFound: false, rejected: zeroHeads(), rejectedCount: 0, amendNoOriginal: 0, amendReplaced: 0, amendByPortal: 0,
+    }).get(fp);
+    const all = [];
+    list.forEach(raw => {
+      const inner = (raw && raw.data) || raw || {};
+      const fp = portalFp(inner.rtnprd || inner.retPrd || (raw && (raw.rtnprd || raw.retPrd)));
+      if (!fp) return;
+      const m = bucketOf(fp), doc = inner.docdata || {};
+      const summ = inner.itcsumm || null;                 // the portal's own summary (2B v4.x)
+      flatten2B(raw).forEach(k => { k.portal = !!summ; all.push(k); });
+      flattenISD(raw).forEach(k => { k.fp = fp; k.portal = !!summ; all.push(k); });
+      // IMPG rows are listed directly; IMPGSEZ rows sit one level down, under each supplier's "boe".
+      (doc.impg || []).forEach(r => addHeads(m.imports, { igst: r.igst, cess: r.cess }));
+      (doc.impgsez || []).forEach(sup => (sup.boe || [sup]).forEach(r => addHeads(m.imports, { igst: r.igst, cess: r.cess })));
+      if (summ && summ.itcrev) { addHeads(m.reversal, sumSummBlock(summ.itcrev)); m.reversalFound = true; }
+      if (summ && summ.itcRejected) addHeads(m.rejected, sumSummBlock(summ.itcRejected));
+      m.rejectedCount += countDocsDeep(inner.docRejdata);
+    });
+    const place = (m, k, sign) => {
+      const s = sign * (k.kind === 'CN' ? -1 : 1);
+      if (k.section === 'ISD') { if (k.itcAvailable) addHeads(m.isd, k, s); else { addHeads(m.notAvailable, k, s); m.notAvailableCount++; } }
+      else if (k.reverseCharge) addHeads(m.rcm, k, s);
+      else if (!k.itcAvailable) { addHeads(m.notAvailable, k, s); m.notAvailableCount += sign > 0 ? 1 : 0; }
+      else addHeads(m.other, k, s);
+    };
+    all.forEach(k => {
+      const m = bucketOf(k.fp);
+      // With the portal's summary the original's ITC is already in its itcrev
+      // figure; looking the original up and taking it out as well would reverse it twice.
+      const o = k.amendment && !k.portal ? originalOf(k, all) : null;
+      if (k.amendment) { if (k.portal) m.amendByPortal++; else if (o) m.amendReplaced++; else m.amendNoOriginal++; }
+      if (o) place(m, o, -1);          // take the original's amount out (in the amendment's month)
+      place(m, k, 1);
+    });
+    months.forEach(m => { m.available = addHeads(addHeads(addHeads(zeroHeads(), m.other), m.imports), m.isd); });
+    return months;
   }
 
   /**
@@ -447,7 +573,7 @@
   function reconcileITC(raw3b, raw2b, booksRows) {
     const list = v => (Array.isArray(v) ? v : v ? [v] : []);
     const g3 = new Map(list(raw3b).map(flatten3BItc).filter(x => x.fp).map(x => [x.fp, x]));
-    const g2 = new Map(list(raw2b).map(flatten2BItc).filter(x => x.fp).map(x => [x.fp, x]));
+    const g2 = itc2BMonths(raw2b);
     const haveBooks = Array.isArray(booksRows);
     const fps = [...new Set([...g3.keys(), ...g2.keys()])].sort((a, b) => fpSortKey(a).localeCompare(fpSortKey(b)));
     const want = new Set(fps);
@@ -470,6 +596,8 @@
         fp, label: fpLabel(fp), claimed, available, books, diff2b, diffBooks,
         rcm3b: t3 ? t3.rcm : null, reversed: t3 ? t3.reversed : null, net3b: t3 ? t3.net : null,
         rcm2b: t2 ? t2.rcm : null, notAvailable2b: t2 ? t2.notAvailable : null, notAvailableCount: t2 ? t2.notAvailableCount : 0,
+        reversal2b: t2 && t2.reversalFound ? t2.reversal : null, rejectedCount: t2 ? t2.rejectedCount : 0, rejected2b: t2 && t2.rejectedCount ? t2.rejected : null,
+        amendNoOriginal: t2 ? t2.amendNoOriginal : 0, amendReplaced: t2 ? t2.amendReplaced : 0,
         parts: { claimed: t3 && { other: t3.other, imports: t3.imports, isd: t3.isd }, available: t2 && { other: t2.other, imports: t2.imports, isd: t2.isd } },
         agrees2b: agreeAll(diff2b), agreesBooks: agreeAll(diffBooks),
       };
@@ -491,6 +619,26 @@
     year.diffBooks = diffOf(year.claimed, year.books);
     year.agrees2b = agreeAll(year.diff2b); year.agreesBooks = agreeAll(year.diffBooks);
     return { months, year, missing3b: fps.filter(fp => !g3.has(fp)).map(fpLabel), missing2b: fps.filter(fp => !g2.has(fp)).map(fpLabel) };
+  }
+
+  /**
+   * One basis for the Summary table and the Excel download, the same one the
+   * ITC card uses: GSTR-2B eligible ITC (no reverse charge, no ineligible ITC,
+   * amendments as changes, imports and ISD included, cess included) less the
+   * 2B ITC Reversal section; GSTR-3B table 4A without reverse charge less the
+   * 4B reversals. Returns { g2b, g3b, notes } keyed by month label.
+   */
+  function itcSummaryBasis(raw3b, raw2b) {
+    const r = reconcileITC(raw3b, raw2b, null);
+    const g2b = {}, g3b = {}, notes = { noOriginal: 0, noReversalSheet: false, rejected: 0 };
+    const net = (a, b) => (b ? addHeads(addHeads(zeroHeads(), a), b, -1) : a);
+    r.months.forEach(m => {
+      if (m.available) { const n = net(m.available, m.reversal2b); g2b[m.label] = { cgst: n.cgst, sgst: n.sgst, igst: n.igst, cess: n.cess }; }
+      if (m.claimed) { const n = net(m.claimed, m.reversed); g3b[m.label] = { itc_cgst: n.cgst, itc_sgst: n.sgst, itc_igst: n.igst, itc_cess: n.cess }; }
+      notes.noOriginal += m.amendNoOriginal; notes.rejected += m.rejectedCount;
+      if (m.available && !m.reversal2b) notes.noReversalSheet = true;
+    });
+    return { g2b, g3b, notes };
   }
 
   /**
@@ -615,7 +763,7 @@
     return { ok: true, lines };
   }
 
-  const api = { reconcile, reconcileSales, reconcileITC, flatten3BItc, flatten2BItc, flattenR1, matchRecords, flatten2B, normaliseBooks, normInvoiceNo, invoiceWords, sameInvoiceLoosely, suppliersToChase, parseDate, cleanGstin, isoDate, AMOUNT_TOLERANCE, POSSIBLE_DAY_WINDOW, RATE_SLABS, impliedRate, suggestSplits, splitInvoice };
+  const api = { reconcile, reconcileSales, reconcileITC, itcSummaryBasis, itc2BMonths, resolveAmendments, flatten3BItc, flattenISD, flattenR1, matchRecords, flatten2B, normaliseBooks, normInvoiceNo, invoiceWords, sameInvoiceLoosely, suppliersToChase, parseDate, cleanGstin, isoDate, AMOUNT_TOLERANCE, POSSIBLE_DAY_WINDOW, RATE_SLABS, impliedRate, suggestSplits, splitInvoice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BooksRecon = api;
 })(typeof self !== 'undefined' ? self : this);

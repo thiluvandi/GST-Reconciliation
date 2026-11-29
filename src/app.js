@@ -109,10 +109,19 @@ function runRecon() {
 
   try {
     const g1  = mergeParsedFiles(files.r1,  PARSER.r1);
-    const g2b = mergeParsedFiles(files['2b'], PARSER['2b']);
-    const g3b = mergeParsedFiles(files['3b'], PARSER['3b']);
+    const g3b = mergeParsedFiles(files['3b'], PARSER['3b']);   // sales side of 3B as before
+    // ITC on one basis, shared with the ITC card: eligible 2B ITC (amendments
+    // as changes, ISD, imports, cess; no reverse charge or ineligible ITC) less
+    // reversals, against 3B 4A without reverse charge less 4B.
+    const basis = BooksRecon.itcSummaryBasis(
+      Object.values(files['3b']).map(f => f.data), Object.values(files['2b']).map(f => f.data));
+    const g2b = basis.g2b;
+    Object.keys(g3b).forEach(m => { Object.assign(g3b[m], basis.g3b[m] || { itc_cgst: 0, itc_sgst: 0, itc_igst: 0, itc_cess: 0 }); });
 
     const months = allMonthsSorted(g1, g2b, g3b);
+    if (basis.notes.noOriginal) addNotice('warn', `${basis.notes.noOriginal} GSTR-2B amendment${basis.notes.noOriginal === 1 ? '' : 's'} replace${basis.notes.noOriginal === 1 ? 's' : ''} an invoice from a month that is not loaded, so the full amended value is counted. Load the earlier GSTR-2B to count only the change.`);
+    if (basis.notes.noReversalSheet && Object.keys(files['2b']).length) addNotice('info', 'A GSTR-2B file has no summary (itcsumm) with an ITC Reversal section, so no 2B reversal is taken off for that month. Download the 2B again from the portal if it should have one.');
+    if (basis.notes.rejected) addNotice('info', `${basis.notes.rejected} rejected document${basis.notes.rejected === 1 ? '' : 's'} found in GSTR-2B; they are not counted as ITC.`);
 
     if (months.length === 0) {
       addNotice('error', 'No valid filing periods found in the uploaded files.');
