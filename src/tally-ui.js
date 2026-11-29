@@ -199,6 +199,15 @@ async function importFromTally() {
     if (data.stats && data.stats.rcmOnly) {
       booksNotice('warn', `${data.stats.rcmOnly} reverse-charge entr${data.stats.rcmOnly === 1 ? 'y was' : 'ies were'} left out (no input credit in GSTR-2B).`);
     }
+    if (data.stats && data.stats.viaCreditor) {
+      booksNotice('info', `${data.stats.viaCreditor} Journal/Payment voucher${data.stats.viaCreditor === 1 ? '' : 's'} with GST were read, taking the supplier from the creditor ledger.`);
+    }
+    if (data.stats && data.stats.gstinFromMaster) {
+      booksNotice('info', `${data.stats.gstinFromMaster} entr${data.stats.gstinFromMaster === 1 ? 'y' : 'ies'} had no GSTIN on the voucher; it was taken from the supplier's ledger in Tally (Tally itself was not changed).`);
+    }
+    if (data.stats && data.stats.noParty) {
+      booksNotice('warn', `${data.stats.noParty} voucher${data.stats.noParty === 1 ? '' : 's'} with GST ledgers had no supplier I could identify (possibly ITC adjustments) and were left out.`);
+    }
     if (Object.keys(files['2b']).length) runBooksRecon({ keepNotices: true });
   } catch (err) {
     booksNotice('error', err.message);

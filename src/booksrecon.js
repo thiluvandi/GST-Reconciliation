@@ -37,6 +37,23 @@
     return GSTIN_RE.test(g) ? g : '';          // anything not a real GSTIN counts as "no GSTIN"
   }
 
+  // Party names for matching: lower-case words, legal-form words dropped
+  // ("Pvt Ltd", "Private Limited", "M/s"...). Two names are alike when one's
+  // words are (nearly) all inside the other's: "Atria Convergence" ≈
+  // "Atria Convergence Technologies Pvt Ltd".
+  const NAME_NOISE = new Set(['pvt', 'private', 'ltd', 'limited', 'llp', 'co', 'company', 'and', 'the', 'm', 's', 'ms', 'mrs', 'mr', 'inc', 'corp', 'opc']);
+  function nameTokens(v) {
+    return String(v || '').toLowerCase().replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(t => t && !NAME_NOISE.has(t));
+  }
+  function nameSimilar(a, b) {
+    const A = nameTokens(a), B = nameTokens(b);
+    if (!A.length || !B.length) return false;
+    const setB = new Set(B);
+    const common = A.filter(t => setB.has(t));
+    if (!common.length || !common.some(t => t.length >= 3)) return false;
+    return common.length / Math.min(A.length, B.length) >= 0.75;
+  }
+
   /**
    * Invoice numbers get typed differently in books than on the supplier's
    * invoice: "INV/0012", "inv-12", "INV 12" are the same document. Compare on
@@ -294,6 +311,27 @@
       if (!cands.length) return;
       cands.sort((x, y) => daysBetween(x.date, b.date) - daysBetween(y.date, b.date));
       pair('tier2', b, cands[0], cands.length > 1 ? `${cands.length} 2B entries fit — nearest date chosen` : '');
+    });
+
+    // Tier 2b — smarter links for what is still open. Always "probable", i.e.
+    // shown for a person to confirm, and only when exactly one 2B entry fits.
+    //  (a) Same PAN, different GSTIN: a supplier registered in several states
+    //      billed from another one. Same invoice number and amount.
+    //  (b) No GSTIN in books: party name ≈ the 2B supplier's name, amount
+    //      agrees and the date is close (the invoice number may be missing or
+    //      written differently, which tier 2 can't use).
+    const panOf = g => String(g || '').slice(2, 12);
+    books.filter(b => !usedBooks.has(b) && b.ctin).forEach(b => {
+      const no = normInvoiceNo(b.no);
+      if (!no) return;
+      const cands = recs.filter(k => !used2b.has(k) && k.kind === b.kind && k.ctin && k.ctin !== b.ctin
+        && panOf(k.ctin) === panOf(b.ctin) && normInvoiceNo(k.no) === no && close(k.total, b.total));
+      if (cands.length === 1) pair('tier2', b, cands[0], `Same PAN, different GSTIN (books ${b.ctin}, 2B ${cands[0].ctin})`);
+    });
+    books.filter(b => !usedBooks.has(b) && !b.ctin && nameTokens(b.party).length).forEach(b => {
+      const cands = recs.filter(k => !used2b.has(k) && k.kind === b.kind && close(k.total, b.total)
+        && daysBetween(k.date, b.date) <= POSSIBLE_DAY_WINDOW && nameSimilar(b.party, k.party));
+      if (cands.length === 1) pair('tier2', b, cands[0], `No GSTIN in books: "${b.party}" ≈ "${cands[0].party}" (${cands[0].ctin}), amount and date fit`);
     });
 
     // Tier 3 — same GSTIN but the invoice number differs: amount + nearby date,
