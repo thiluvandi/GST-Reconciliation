@@ -137,8 +137,14 @@ function wRenderResult(r, inp) {
       <ol class="w-steps">${r.steps.map(s => `<li>${esc(s.text)} <span class="bk-note" style="display:inline;margin:0">(${esc(s.ref)})</span></li>`).join('') || '<li>Nothing to pay.</li>'}</ol>
       <ul class="w-steps">${r.checks.map(c => `<li>${c.ok ? '✓' : '✗'} ${esc(c.text)}</li>`).join('')}</ul>
     </details>
-    <div style="margin-top:12px"><button type="button" class="btn-reset" id="w-csv">Download table 6.1 (CSV)</button></div>`;
+    <div class="books-actions" style="margin-top:12px">
+      <button type="button" class="btn-run" id="w-fill61">Fill table 6.1 on the GST portal</button>
+      <button type="button" class="btn-reset" id="w-csv">Download table 6.1 (CSV)</button>
+    </div>
+    <p class="bk-note" style="margin:6px 0 0">Open this month's GSTR-3B on the portal and press <b>Proceed to payment</b> first. This only types the ITC figures into the portal's table 6.1; it does not save, offset or file. Check the page, then use the portal's own buttons.</p>
+    <div id="w-fill-msg" class="notice-list"></div>`;
   document.getElementById('w-csv').addEventListener('click', wDownloadCsv);
+  document.getElementById('w-fill61').addEventListener('click', () => wFillPortal(false));
 }
 
 function wCompute() {
@@ -149,6 +155,51 @@ function wCompute() {
   if (!any) { out.innerHTML = '<p class="bk-note">Enter the figures above, or fill them from a loaded GSTR-3B and the ledgers.</p>'; wResult = null; return; }
   wResult = { r: ItcUtil.utilise(inp), inp };
   wRenderResult(wResult.r, wResult.inp);
+}
+
+
+// ── Fill table 6.1 on the portal (through the GSTR extension, 1.18.0+) ──
+const FILL61_VERSION = '1.18.0';
+function wFillMsg(type, html) {
+  const box = document.getElementById('w-fill-msg'); if (!box) return;
+  box.innerHTML = `<div class="notice notice-${type}"><span>${html}</span></div>`;
+}
+async function wFillPortal(force) {
+  if (!wResult) return;
+  const btn = document.getElementById('w-fill61');
+  const p = wResult.r.p;
+  const r1 = files.r1 && files.r1[wSelected];
+  const gstin = r1 && r1.data && /^[0-9A-Z]{15}$/.test(r1.data.gstin || '') ? r1.data.gstin : '';
+  const payload = {
+    period: wFp(wSelected), gstin, force: !!force,
+    values: {
+      igst_igst_amt: p.i_pdi, igst_cgst_amt: p.i_pdc, igst_sgst_amt: p.i_pds,
+      cgst_igst_amt: p.c_pdi, cgst_cgst_amt: p.c_pdc,
+      sgst_igst_amt: p.s_pdi, sgst_sgst_amt: p.s_pds, cess_cess_amt: p.cs_pdcs,
+    },
+    payable: Object.fromEntries(['igst', 'cgst', 'sgst', 'cess'].map(h => [h, wResult.r.table61[h].payable])),
+  };
+  if (!payload.period) return wFillMsg('error', 'Pick the month first.');
+  if (Object.values(payload.values).some(v => Math.abs(v - Math.round(v)) > 0.001)) wFillMsg('warn', 'The portal takes whole rupees: amounts are rounded.');
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Filling…';
+  try {
+    await ensureExtension();
+    if (!versionAtLeast(ext.version, FILL61_VERSION)) throw new Error(`The GSTR extension (v${ext.version}) is too old for this; update to v${FILL61_VERSION} or later.`);
+    const r = await tallyRequest('fill61', payload, 45000);
+    if (r && r.mismatch) {
+      const hs = ['igst', 'cgst', 'sgst', 'cess'].map(h => `${h.toUpperCase()} portal ${money(r.portalPay[h])} vs here ${money(payload.payable[h])}`).join('; ');
+      wFillMsg('warn', `${esc(r.reason)} ${esc(hs)}. Fix the figures here (or on the portal) and try again. <button type="button" class="books-link" id="w-fill-force">Fill anyway</button>`);
+      const f = document.getElementById('w-fill-force'); if (f) f.onclick = () => wFillPortal(true);
+    } else if (r && r.ok) {
+      wFillMsg('info', `Typed into the portal's table 6.1 (${Object.keys(r.filled || {}).length} boxes). Check the page there, then press the portal's own Save. Nothing has been saved, offset or filed.`);
+    } else {
+      wFillMsg('warn', esc((r && r.reason) || 'The portal page did not take the figures.'));
+    }
+  } catch (e) {
+    wFillMsg('error', esc(e.message));
+  } finally {
+    btn.disabled = false; btn.textContent = label;
+  }
 }
 
 function wDownloadCsv() {
