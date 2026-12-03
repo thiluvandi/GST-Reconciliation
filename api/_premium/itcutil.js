@@ -176,7 +176,36 @@
     };
   }
 
-  const api = { utilise, splitIgst, spreadOver, HEADS };
+  /**
+   * What the portal's own auto-fill puts in table 6.1 (read from the portal's
+   * gstr3bctrl.js, autofill_ITCUtlization, Dec 2026): IGST credit on IGST tax,
+   * then on Central tax, then on State tax; cess on cess; then Central credit on
+   * Central tax, then on IGST tax; then State credit on State tax, then on IGST
+   * tax. Same inputs as utilise(); returns { p, cashTax } in the same shape.
+   */
+  function portalDefault(input) {
+    const L = heads(input.liab), C = heads(input.credit), R = heads(input.rcm);
+    HEADS.forEach(h => { if (L[h] < 0) L[h] = 0; if (C[h] < 0) C[h] = 0; });
+    const p = { i_pdi: 0, i_pdc: 0, i_pds: 0, c_pdi: 0, c_pdc: 0, s_pdi: 0, s_pds: 0, cs_pdcs: 0 };
+    const use = (key, credit, tax) => { const v = r2(Math.min(C[credit], L[tax])); p[key] = v; C[credit] = r2(C[credit] - v); L[tax] = r2(L[tax] - v); };
+    use('i_pdi', 'igst', 'igst'); use('c_pdi', 'igst', 'cgst'); use('s_pdi', 'igst', 'sgst'); use('cs_pdcs', 'cess', 'cess');
+    use('c_pdc', 'cgst', 'cgst'); use('i_pdc', 'cgst', 'igst');
+    use('s_pds', 'sgst', 'sgst'); use('i_pds', 'sgst', 'igst');
+    const cashTax = {};
+    HEADS.forEach(h => { cashTax[h] = r2(L[h] + R[h]); });
+    return { p, cashTax, creditLeft: C, cash: sumH(L) };
+  }
+
+  /** Ours against the portal's auto-fill: { same, sameCash, saving, ours, portal }. */
+  function compareWithPortal(input) {
+    const ours = utilise(input), portal = portalDefault(input);
+    const oursCash = r2(sumH(ours.cashTax) - sumH(heads(input.rcm)));
+    const saving = r2(portal.cash - oursCash);
+    const same = Object.keys(ours.p).every(k => Math.abs(ours.p[k] - portal.p[k]) < 0.005);
+    return { same, sameCash: Math.abs(saving) < 0.5, saving, oursCash, portalCash: portal.cash, ours, portal };
+  }
+
+  const api = { utilise, portalDefault, compareWithPortal, splitIgst, spreadOver, HEADS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ItcUtil = api;
 })(typeof window !== 'undefined' ? window : globalThis);
