@@ -532,3 +532,9 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .w-na { background: #eeeeea; }
 .w-61 th { white-space: normal; min-width: 70px; font-size: 11px; }
 .w-colno th { text-align: center; font-weight: 500; color: var(--ink-3); background: transparent; font-size: 11px; }
+
+.w-cmp { margin-top: 12px; border-radius: 10px; padding: 12px 14px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.w-cmp b { display: block; margin-bottom: 2px; }
+.w-cmp span { color: var(--ink-2); font-size: 12px; }
+.w-cmp.better { border-color: var(--green); background: var(--green-light); }
+.w-cmp.same { border-color: var(--accent-line); background: var(--accent-soft); }

@@ -137,14 +137,40 @@ function wRenderResult(r, inp) {
       <ol class="w-steps">${r.steps.map(s => `<li>${esc(s.text)} <span class="bk-note" style="display:inline;margin:0">(${esc(s.ref)})</span></li>`).join('') || '<li>Nothing to pay.</li>'}</ol>
       <ul class="w-steps">${r.checks.map(c => `<li>${c.ok ? '✓' : '✗'} ${esc(c.text)}</li>`).join('')}</ul>
     </details>
-    <div class="books-actions" style="margin-top:12px">
-      <button type="button" class="btn-run" id="w-fill61">Fill table 6.1 on the GST portal</button>
-      <button type="button" class="btn-reset" id="w-csv">Download table 6.1 (CSV)</button>
-    </div>
-    <p class="bk-note" style="margin:6px 0 0">Open this month's GSTR-3B on the portal and press <b>Proceed to payment</b> first. This only types the ITC figures into the portal's table 6.1; it does not save, offset or file. Check the page, then use the portal's own buttons.</p>
+    ${wPortalBox(inp)}
     <div id="w-fill-msg" class="notice-list"></div>`;
   document.getElementById('w-csv').addEventListener('click', wDownloadCsv);
-  document.getElementById('w-fill61').addEventListener('click', () => wFillPortal(false));
+  const fb = document.getElementById('w-fill61'); if (fb) fb.addEventListener('click', () => wFillPortal(false));
+}
+
+/**
+ * The portal fills table 6.1 by itself when you press "Proceed to payment".
+ * Compare that auto-fill with ours: only when ours leaves less cash to pay is
+ * there a reason to change the portal's figures, and only then is the fill
+ * button offered.
+ */
+function wPortalBox(inp) {
+  const c = ItcUtil.compareWithPortal(inp);
+  const csv = '<button type="button" class="btn-reset" id="w-csv">Download table 6.1 (CSV)</button>';
+  const how = `<p class="bk-note" style="margin:6px 0 0">Open this month's GSTR-3B on the portal and press <b>Proceed to payment</b> first. This only types the ITC figures into the portal's table 6.1; it does not save, offset or file. Check the page, then use the portal's own buttons.</p>`;
+  const H = [['igst', 'IGST'], ['cgst', 'CGST'], ['sgst', 'SGST'], ['cess', 'Cess']];
+  const rcm = h => Number((inp.rcm || {})[h]) || 0;
+  const cmpTable = `<table class="bk-table sm-table" style="margin-top:8px"><thead><tr><th>Tax in cash (other than reverse charge)</th>${H.map(([, n]) => `<th class="num">${n}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      <tr><td>Portal's auto-fill</td>${H.map(([h]) => `<td class="num">${wMoney(wR2(c.portal.cashTax[h] - rcm(h)))}</td>`).join('')}<td class="num">${wMoney(c.portalCash)}</td></tr>
+      <tr><td>This working</td>${H.map(([h]) => `<td class="num">${wMoney(wR2(c.ours.cashTax[h] - rcm(h)))}</td>`).join('')}<td class="num"><b>${wMoney(c.oursCash)}</b></td></tr></tbody></table>`;
+  if (c.saving >= 0.5) {
+    return `<div class="w-cmp better"><b>This working saves ₹${money(c.saving)} in cash compared with the portal's own auto-fill.</b>
+      <span>The portal puts leftover IGST credit on Central tax first; here it goes where it avoids cash. Fill these figures into the portal to use them.</span>${cmpTable}</div>
+      <div class="books-actions" style="margin-top:10px"><button type="button" class="btn-run" id="w-fill61">Fill table 6.1 on the GST portal</button>${csv}</div>${how}`;
+  }
+  if (c.same) {
+    return `<div class="w-cmp same"><b>The portal's auto-fill gives exactly these figures.</b>
+      <span>When you press Proceed to payment, the portal fills table 6.1 the same way. Nothing to change there.</span></div>
+      <div class="books-actions" style="margin-top:10px">${csv}</div>`;
+  }
+  return `<div class="w-cmp same"><b>Same cash as the portal's auto-fill.</b>
+      <span>The split of credit differs slightly (this working leaves the Central and State credit balances more even), but the cash to pay is the same. You can leave the portal's figures as they are.</span>${cmpTable}</div>
+      <div class="books-actions" style="margin-top:10px">${csv}<button type="button" class="books-link" id="w-fill61">Fill these figures anyway</button></div>${how}`;
 }
 
 function wCompute() {
