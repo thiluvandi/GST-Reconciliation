@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/premium.js": { "includeFiles": "api/_premium/**" }
+  },
+  "headers": [
+    { "source": "/api/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ]
+}

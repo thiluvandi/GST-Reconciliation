@@ -1,0 +1,26 @@
+// Starts a Razorpay subscription for the signed-in user. Body: { plan: 'monthly' | 'yearly' }.
+// Returns what Razorpay Checkout needs; payment happens in Razorpay's own window.
+const { send, fail, env, readJson, getUser, getProfile, updateProfile, razorpay } = require('./_lib');
+
+module.exports = async (req, res) => {
+  try {
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    const user = await getUser(req);
+    const { plan } = await readJson(req);
+    if (plan !== 'monthly' && plan !== 'yearly') return send(res, 400, { error: 'Choose monthly or yearly' });
+    await getProfile(user);                     // makes sure the profile row exists
+    const r = await razorpay('subscriptions', {
+      method: 'POST',
+      body: JSON.stringify({
+        plan_id: env(plan === 'yearly' ? 'RAZORPAY_PLAN_YEARLY' : 'RAZORPAY_PLAN_MONTHLY'),
+        total_count: plan === 'yearly' ? 10 : 120,        // renews until cancelled (10 years either way)
+        customer_notify: 1,
+        notes: { user_id: user.id, email: user.email },
+      }),
+    });
+    const s = await r.json();
+    if (!r.ok || !s.id) { console.error('razorpay create', r.status, s); return send(res, 502, { error: 'Could not start the payment. Please try again.' }); }
+    await updateProfile(`user_id=eq.${encodeURIComponent(user.id)}`, { razorpay_subscription_id: s.id, plan, plan_status: s.status || 'created' });
+    send(res, 200, { subscriptionId: s.id, keyId: env('RAZORPAY_KEY_ID'), email: user.email });
+  } catch (e) { fail(res, e); }
+};

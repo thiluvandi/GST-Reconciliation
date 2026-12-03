@@ -1,0 +1,66 @@
+# Sign-in and Pro plan: setup
+
+The code is on the `paywall` branch. Nothing changes on gst.boltyards.com until that branch is merged into `main`. Do the steps below, test on the Vercel preview of the branch, then merge.
+
+## What is free and what is Pro
+
+| Free (no sign-in) | Pro (14-day free trial, then paid) |
+|---|---|
+| Upload GSTR-1, 2B, 3B; full-year reconciliation; Excel download | 2B vs Books with Tally (incl. sending missing bills to Tally), GSTR-1 vs sales books, ITC 3B vs 2B vs books, GST ledgers, File 3B |
+
+The Pro scripts sit in `api/_premium/` and are handed out by `/api/premium` only to a signed-in user on a trial or a paid plan.
+
+## 1. Supabase (accounts)
+
+1. Create a project at supabase.com (region: Mumbai).
+2. SQL Editor → paste and run `supabase/schema.sql`.
+3. Authentication → Providers:
+   - **Email**: on. Under Authentication → Email Templates → "Magic Link", make the email show the code: include `{{ .Token }}` (for example "Your Bolt Yards code is {{ .Token }}"). The site asks for the 6-digit code.
+   - **Google**: on. Create an OAuth client in Google Cloud Console (type Web), add the redirect URL Supabase shows, paste the client id and secret into Supabase.
+4. Authentication → URL Configuration: Site URL `https://gst.boltyards.com`; add the Vercel preview URL to Redirect URLs while testing.
+5. Project Settings → API: copy the **Project URL**, the **anon public** key and the **service_role** key (keep the last one secret).
+
+## 2. Razorpay (payments)
+
+1. Dashboard → Subscriptions → Plans: create two plans, **Monthly** (period monthly, interval 1) and **Yearly** (period yearly, interval 1), in INR. Copy both plan ids (`plan_…`).
+2. Settings → API Keys: generate keys. Use **Test mode** keys first.
+3. Settings → Webhooks: add `https://gst.boltyards.com/api/razorpay-webhook` (use the preview URL while testing), set a secret, and tick all `subscription.*` events.
+
+## 3. Vercel (environment variables)
+
+Project → Settings → Environment Variables (Preview first, Production when going live):
+
+| Name | Value |
+|---|---|
+| `SUPABASE_URL` | Supabase Project URL |
+| `SUPABASE_ANON_KEY` | anon public key |
+| `SUPABASE_SERVICE_ROLE_KEY` | service_role key (secret) |
+| `RAZORPAY_KEY_ID` | `rzp_test_…` (then `rzp_live_…`) |
+| `RAZORPAY_KEY_SECRET` | key secret (secret) |
+| `RAZORPAY_WEBHOOK_SECRET` | the webhook secret you set (secret) |
+| `RAZORPAY_PLAN_MONTHLY` | monthly plan id |
+| `RAZORPAY_PLAN_YEARLY` | yearly plan id |
+| `PRICE_MONTHLY` | price shown on the page, e.g. `499` |
+| `PRICE_YEARLY` | e.g. `4999` |
+| `TRIAL_DAYS` | `14` |
+
+Never put any of these in the repository.
+
+## 4. Test on the preview deployment
+
+1. Open the branch's preview URL. You should see **Sign in** in the header and the Pro cards locked.
+2. Open `<preview URL>/api/_premium/books-ui.js`: it **must not** show the code (404). If it does, stop and tell the developer.
+3. Sign in with Google and with an email code. The badge should say "Trial · 14 days left" and the Pro cards should open.
+4. In Supabase → Table Editor → profiles, set your `trial_ends_at` to yesterday and reload: the Pro cards lock and say the trial ended.
+5. Upgrade with a Razorpay test card. Pro should open straight away, and the profile should show `plan_status = active` and a `current_period_end`.
+6. Cancel the subscription in Razorpay: after the webhook, `plan_status` becomes `cancelled`; access stays until `current_period_end`.
+
+## 5. Go live
+
+Switch the Vercel Production variables to live Razorpay keys and plan ids, point the webhook at the production URL, then merge `paywall` into `main`.
+
+## Not covered yet
+
+- The extension does not check the plan itself; Pro is enforced on the website (the Tally and 3B screens live there).
+- GST invoices for subscriptions come from Razorpay's own settings (enable invoices in the dashboard).
+- No team or seats: one plan per sign-in.

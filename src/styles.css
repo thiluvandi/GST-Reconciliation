@@ -532,3 +532,37 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .w-na { background: #eeeeea; }
 .w-61 th { white-space: normal; min-width: 70px; font-size: 11px; }
 .w-colno th { text-align: center; font-weight: 500; color: var(--ink-3); background: transparent; font-size: 11px; }
+
+/* ── Account, plan and Pro locks ──────────────────────────────────────── */
+.acct { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.acct + .header-link { margin-left: 12px; }
+.acct-btn { border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 18px; padding: 5px 14px; font: 700 12px var(--sans); cursor: pointer; }
+.acct-btn.up { background: var(--ink); color: var(--accent); }
+.acct-btn.ghost { border-color: transparent; background: transparent; text-decoration: underline; padding: 5px 6px; }
+.acct-mail { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.plan-badge { background: var(--surface); border: 1px solid var(--ink); border-radius: 12px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
+.plan-badge.pro { background: var(--ink); color: var(--accent); }
+.plan-badge.trial { background: #fff; }
+.plan-badge.off { opacity: .8; }
+.locked > :not(.lock-box) { display: none !important; }
+.lock-box { display: flex; align-items: center; gap: 14px; padding: 6px 2px; }
+.lock-box .lock-ic { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.lock-box .lock-txt { flex: 1; font-size: 13px; line-height: 1.5; }
+.lock-box .lock-txt span { display: block; color: var(--ink-3); font-size: 12px; }
+.modal-back { position: fixed; inset: 0; background: rgba(17,17,17,.45); display: flex; align-items: center; justify-content: center; z-index: 2000; padding: 16px; }
+.modal { position: relative; background: var(--surface); border-radius: 14px; padding: 26px 24px 20px; width: 100%; max-width: 400px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.modal h3 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+.modal-sub { font-size: 13px; color: var(--ink-2); margin-bottom: 14px; }
+.modal-x { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--ink-3); }
+.modal .wide { width: 100%; margin-top: 8px; }
+.modal input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font: 500 14px var(--sans); }
+.modal input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.modal-or { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; margin: 14px 0; }
+.modal-or::before, .modal-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.modal-err { color: var(--red); font-size: 12px; min-height: 16px; margin-top: 8px; }
+.modal-fine { color: var(--ink-3); font-size: 11px; margin-top: 6px; }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-card { border: 1.5px solid var(--border); background: var(--surface); border-radius: 12px; padding: 16px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; }
+.plan-card b { font-size: 14px; } .plan-card span { font-size: 13px; color: var(--ink-2); font-family: var(--mono); }
+.plan-card:hover, .plan-card:focus-visible { border-color: var(--accent); outline: none; }
+.plan-card.best { border-color: var(--accent); background: var(--accent-soft); }
