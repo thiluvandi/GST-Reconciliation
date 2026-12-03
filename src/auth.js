@@ -133,7 +133,7 @@
       <button type="button" class="btn-run wide" id="m-google">Continue with Google</button>
       <div class="modal-or"><span>or</span></div>
       <div id="m-email-step"><input type="email" id="m-email" placeholder="you@firm.com" autocomplete="email" aria-label="Email address">
-        <button type="button" class="btn-reset wide" id="m-send">Email me a code</button></div>
+        <button type="button" class="btn-reset wide" id="m-send">Email me a sign-in link</button></div>
       <div id="m-code-step" style="display:none"><p class="modal-sub" id="m-code-msg"></p>
         <input type="text" id="m-code" inputmode="numeric" maxlength="8" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Code from the email">
         <button type="button" class="btn-run wide" id="m-verify">Sign in</button></div>
@@ -149,12 +149,12 @@
       email = m.querySelector('#m-email').value.trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('Please enter a valid email address.');
       err(''); m.querySelector('#m-send').disabled = true;
-      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
       m.querySelector('#m-send').disabled = false;
       if (error) return err(error.message);
       m.querySelector('#m-email-step').style.display = 'none';
       m.querySelector('#m-code-step').style.display = 'block';
-      m.querySelector('#m-code-msg').textContent = `We sent a code to ${email}. It may take a minute.`;
+      m.querySelector('#m-code-msg').textContent = `We sent a sign-in link to ${email}. Open it in this browser to finish signing in (it may take a minute). If the email shows a code instead, type it below.`;
       m.querySelector('#m-code').focus();
     };
     m.querySelector('#m-verify').onclick = async () => {

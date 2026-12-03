@@ -12,13 +12,13 @@ The Pro scripts sit in `api/_premium/` and are handed out by `/api/premium` only
 
 ## 1. Supabase (accounts)
 
-1. Create a project at supabase.com (region: Mumbai).
-2. SQL Editor → paste and run `supabase/schema.sql`.
+1. ~~Create a project~~ Done: "GST Chrome Extension" (Mumbai).
+2. ~~Run `supabase/schema.sql`~~ Done 3 Dec 2026 (table, read rule and sign-up trigger checked).
 3. Authentication → Providers:
-   - **Email**: on. Under Authentication → Email Templates → "Magic Link", make the email show the code: include `{{ .Token }}` (for example "Your Bolt Yards code is {{ .Token }}"). The site asks for the 6-digit code.
+   - **Email**: on (default). With Supabase's built-in sender the email holds a sign-in **link** (templates can't be edited until you add your own SMTP), and only a few emails an hour can be sent. Before launch, add an SMTP service (Authentication → Emails → SMTP Settings, e.g. Resend or Zoho Mail); you can then add `{{ .Token }}` to the "Magic link or OTP" template if you also want a 6-digit code. The site handles both.
    - **Google**: on. Create an OAuth client in Google Cloud Console (type Web), add the redirect URL Supabase shows, paste the client id and secret into Supabase.
-4. Authentication → URL Configuration: Site URL `https://gst.boltyards.com`; add the Vercel preview URL to Redirect URLs while testing.
-5. Project Settings → API: copy the **Project URL**, the **anon public** key and the **service_role** key (keep the last one secret).
+4. ~~URL Configuration~~ Site URL `https://gst.boltyards.com` and redirect `https://gst.boltyards.com/**` set 3 Dec 2026. Still to add: the Vercel preview URL of the `paywall` branch, while testing.
+5. Project Settings → API Keys: copy the **Project URL**, the **publishable** key (or legacy **anon**) and the **secret** key (or legacy **service_role**; keep it secret). Both key styles work.
 
 ## 2. Razorpay (payments)
 

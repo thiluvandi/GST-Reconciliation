@@ -62,11 +62,16 @@ async function getUser(req) {
 }
 
 // ── profiles table, with the service role (bypasses row-level security) ──
+// Supabase's newer secret keys (sb_secret_…) go only in the apikey header; the
+// older service_role key is a JWT and is also sent as the bearer token.
+const serviceHeaders = () => {
+  const k = env('SUPABASE_SERVICE_ROLE_KEY');
+  return k.startsWith('sb_') ? { apikey: k } : { apikey: k, Authorization: `Bearer ${k}` };
+};
 const db = (path, init = {}) => fetch(`${env('SUPABASE_URL')}/rest/v1/${path}`, {
   ...init,
   headers: {
-    apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
-    Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+    ...serviceHeaders(),
     'Content-Type': 'application/json',
     Prefer: 'return=representation',
     ...(init.headers || {}),
