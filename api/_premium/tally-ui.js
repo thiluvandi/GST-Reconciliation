@@ -330,7 +330,7 @@ function openSplit(i) {
   if (old) { old.remove(); return; }
   const k = pushRows[i];
   const tax = k.igst + k.cgst + k.sgst;
-  const sug = BooksRecon.suggestSplits(k.taxable, tax).slice(0, 4);
+  const sug = BooksRecon.suggestSplits(k.taxable, tax, k.date).slice(0, 4);
   // Start from an existing split, or from the best match only when it is a clean one; otherwise a blank line.
   let parts = pushSplit[i] ? pushSplit[i].map(l => ({ rate: l.rate, taxable: l.taxable }))
     : (sug[0] && sug[0].round ? sug[0].parts.map(p => ({ ...p })) : [{ rate: 18, taxable: k.taxable }]);
@@ -353,7 +353,7 @@ function openSplit(i) {
   const msg = tr.querySelector('.tp-split-msg');
   const draw = () => {
     box.innerHTML = parts.map((p, n) => `<div class="tp-split-line" data-n="${n}">
-      <select class="sp-rate" aria-label="Rate">${BooksRecon.RATE_SLABS.map(r => `<option value="${r}" ${+r === +p.rate ? 'selected' : ''}>${fmtRate(r)}%</option>`).join('')}</select>
+      <select class="sp-rate" aria-label="Rate">${BooksRecon.ratesFor(k.date).map(r => `<option value="${r}" ${+r === +p.rate ? 'selected' : ''}>${fmtRate(r)}%</option>`).join('')}</select>
       <input class="sp-tx" type="number" step="0.01" min="0" value="${esc(p.taxable)}" aria-label="Taxable value">
       <button type="button" class="tp-link" data-act="del" ${parts.length < 2 ? 'disabled' : ''}>Remove</button></div>`).join('');
   };

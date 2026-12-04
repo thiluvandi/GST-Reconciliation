@@ -733,7 +733,20 @@
   // rate is worked out as tax ÷ taxable and matched to a standard rate.
 
   const RATE_SLABS = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40];
-  const SPLIT_RATES = [0, 5, 12, 18, 28, 40];     // rates offered when suggesting how a mixed invoice splits
+  // GST rate rationalisation ("GST 2.0"): from 22 September 2025 the 12% and
+  // 28% slabs went, leaving 0, 5, 18 and 40% for almost everything (plus a few
+  // special rates such as 3% on gold, 0.25% on rough diamonds, and 28% kept for
+  // tobacco until compensation cess ends). Invoices dated before that keep the
+  // old slabs.
+  const GST2_FROM = '2025-09-22';
+  const isGst2 = date => { const d = date instanceof Date ? date.toISOString().slice(0, 10) : String(date || '').slice(0, 10); return !d || d >= GST2_FROM; };
+  /** Rates a split may use for an invoice of this date (most common first). */
+  function splitRatesFor(date) { return isGst2(date) ? [5, 18, 40] : [5, 12, 18, 28]; }
+  /** Rates offered in the split editor's list: the main slabs first, then the special ones. */
+  function ratesFor(date) {
+    const main = isGst2(date) ? [0, 5, 18, 40] : [0, 5, 12, 18, 28];
+    return main.concat(RATE_SLABS.filter(r => !main.includes(r) && (isGst2(date) ? r !== 12 : r !== 40)));
+  }
   const rateTolerance = taxable => Math.max(0.05, taxable * 0.0015);   // paise floor, else 0.15 percentage points
 
   /** The standard rate an invoice's tax implies, or null when it fits none (mixed rates). */
@@ -755,9 +768,9 @@
    * by how "round" the amounts are (invoices are usually written in whole
    * rupees or tens), and a nil rate is never suggested.
    */
-  function suggestSplits(taxable, tax) {
+  function suggestSplits(taxable, tax, date) {
     taxable = Number(taxable) || 0; tax = Number(tax) || 0;
-    const rates = SPLIT_RATES.filter(r => r > 0);
+    const rates = splitRatesFor(date);
     const out = [];
     for (let i = 0; i < rates.length; i++) {
       for (let j = i + 1; j < rates.length; j++) {
@@ -809,7 +822,7 @@
     return { ok: true, lines };
   }
 
-  const api = { reconcile, reconcileSales, reconcileITC, itcSummaryBasis, itc2BMonths, resolveAmendments, flatten3BItc, flattenISD, flattenR1, matchRecords, flatten2B, normaliseBooks, normInvoiceNo, invoiceWords, sameInvoiceLoosely, suppliersToChase, parseDate, cleanGstin, isoDate, AMOUNT_TOLERANCE, POSSIBLE_DAY_WINDOW, RATE_SLABS, impliedRate, suggestSplits, splitInvoice };
+  const api = { reconcile, reconcileSales, reconcileITC, itcSummaryBasis, itc2BMonths, resolveAmendments, flatten3BItc, flattenISD, flattenR1, matchRecords, flatten2B, normaliseBooks, normInvoiceNo, invoiceWords, sameInvoiceLoosely, suppliersToChase, parseDate, cleanGstin, isoDate, AMOUNT_TOLERANCE, POSSIBLE_DAY_WINDOW, RATE_SLABS, GST2_FROM, ratesFor, splitRatesFor, impliedRate, suggestSplits, splitInvoice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BooksRecon = api;
 })(typeof self !== 'undefined' ? self : this);
