@@ -222,6 +222,11 @@ let pushRows = [];              // r.only2b of the current result
 let pushSel = new Set();        // indexes into pushRows that are ticked
 let pushSent = new Set();       // indexes already booked in Tally this session
 let pushSplit = {};             // index -> per-rate lines chosen for a mixed-rate invoice
+let smart = {};                 // index -> TallySmart.suggest() result: supplier ledger + "Book to" ledger pre-fill
+let historyIdx = null;          // TallySmart.historyIndex of the books' past purchases (extension 1.20.0+)
+let historyFor = '';            // company|from|to the index was read for
+const HISTORY_VERSION = '1.20.0';
+const HISTORY_MONTHS = 18;
 
 const fmtRate = r => String(Math.round(Number(r) * 1000) / 1000);
 
@@ -256,6 +261,7 @@ function only2bSectionHTML(r) {
   pushSplit = {};
   lineOverrides = {};
   partyOverrides = {};
+  smart = {};
   pushRows.forEach(k => { k._rate = BooksRecon.impliedRate(k.taxable, k.igst + k.cgst + k.sgst); });
   if (!pushRows.length) return '';
   const canSend = !!booksMeta.company;
@@ -499,7 +505,7 @@ function selectedVouchers() {
     return {
       _row: i, ...voucherDates(k), invoiceNo: k.no, party: k.party, gstin: k.ctin, pos: k.pos,
       taxable: k.taxable, igst: k.igst, cgst: k.cgst, sgst: k.sgst, cess: k.cess, kind: k.kind, lines,
-      partyLedger: canCreateLedgers() ? (partyOverrides[i] || '') : '',
+      partyLedger: canCreateLedgers() ? (partyOverrides[i] || (smart[i] && smart[i].party.ledger) || '') : '',
     };
   });
 }
@@ -533,11 +539,43 @@ async function openPushPanel() {
     // First pass only to learn which ledgers exist, so settings can be suggested.
     const first = await tallyRequest('plan', { vouchers: vouchers.map(wireVoucher), config: readStoredCfgForPlan() }, 60000);
     planItems = first.items || [];
+    await loadHistory(vouchers, panel);
+    computeSmart(first.ledgers || []);
+    if (canCreateLedgers()) {                 // the supplier ledgers chosen above change what Tally resolves
+      const again = await tallyRequest('plan', { vouchers: selectedVouchers().map(wireVoucher), config: readStoredCfgForPlan() }, 60000);
+      planItems = again.items || planItems;
+    }
     renderPushPanel(first.ledgers || []);
     await refreshPreview();
   } catch (err) {
     panel.innerHTML = `<div class="tp-panel"><div class="notice notice-error"><span>${esc(err.message)}</span></div></div>`;
   }
+}
+
+/** Read how the books treated each supplier so far (last 18 months), once per company and span. */
+async function loadHistory(vouchers, panel) {
+  if (!versionAtLeast(ext.version, HISTORY_VERSION) || !vouchers.length) { historyIdx = null; return; }
+  const last = vouchers.map(v => String(v.date).slice(0, 7)).sort().pop();
+  const d = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7) - 1 - (HISTORY_MONTHS - 1), 1));
+  const from = d.toISOString().slice(0, 7);
+  const key = `${booksMeta.company}|${from}|${last}`;
+  if (historyIdx && historyFor === key) return;
+  panel.innerHTML = '<div class="tp-panel"><p class="bk-note">Learning from your Tally books: how each supplier was booked before…</p></div>';
+  try {
+    historyIdx = TallySmart.historyIndex(await tallyRequest('history', { from, to: last }, 5 * 60 * 1000));
+    historyFor = key;
+  } catch (e) {
+    historyIdx = null;                     // not fatal: the screen works without it
+  }
+}
+
+/** Pre-fill supplier ledger and "Book to" for every selected bill. */
+function computeSmart(ledgers) {
+  const memory = TallySmart.loadMemory(booksMeta.company);
+  [...pushSel].forEach(i => {
+    const k = pushRows[i];
+    smart[i] = TallySmart.suggest({ ctin: k.ctin, party: k.party, kind: k.kind }, { ledgers, history: historyIdx, memory });
+  });
 }
 
 function readStoredCfgForPlan() {
@@ -568,7 +606,14 @@ function defaultLedgers(v, l) {
   const get = f => ((document.querySelector(`.trm[data-rate="${key}"][data-field="${f}"]`) || {}).value || '').trim();
   return { purchase: get('purchase'), cgst: get('cgst'), sgst: get('sgst'), igst: get('igst'), cess };
 }
-const effectiveLedgers = (v, l, key) => ({ ...defaultLedgers(v, l), ...(lineOverrides[key] || {}) });
+/** Defaults, then this bill's remembered / learned "Book to" ledger (when it suits the line's rate). */
+function baseLedgers(v, l) {
+  const d = defaultLedgers(v, l);
+  const s = smart[v._row] && smart[v._row].expense;
+  if (s && TallySmart.suitsRate(s.ledger, l.rate)) d.purchase = s.ledger;
+  return d;
+}
+const effectiveLedgers = (v, l, key) => ({ ...baseLedgers(v, l), ...(lineOverrides[key] || {}) });
 
 /** Selected invoices with the ledgers each line will post to. */
 function vouchersWithLedgers() {
@@ -579,9 +624,42 @@ function vouchersWithLedgers() {
 
 const partyResetHTML = row => (row in partyOverrides ? `<button type="button" class="tp-link" data-party-reset="${row}">Reset</button>` : '');
 
+const PARTY_TAGS = {
+  remembered: ['ok', 'last time'], gstin: ['ok', 'same GSTIN'], history: ['ok', 'from Tally history'],
+  pan: ['warn', 'same PAN, other state: check'], similar: ['warn', 'looks similar: check'],
+};
+const BOOK_TAGS = { remembered: 'last time', history: 'from Tally history', default: 'default' };
+
+/** Supplier cell tag: where the ledger came from, and a Confirm button when it needs a look. */
+function partyTagHTML(v, party) {
+  if (v._row in partyOverrides) return '<span class="bk-badge ok">your choice</span>';
+  const s = smart[v._row] && smart[v._row].party;
+  if (party.isNew || !s || s.source === 'new') return '<span class="bk-badge warn">new ledger</span>';
+  const [kind, text] = PARTY_TAGS[s.source] || ['ok', ''];
+  const btn = kind === 'warn' ? ` <button type="button" class="tp-link" data-confirm="${v._row}">Confirm</button>` : '';
+  return `<span class="bk-badge ${kind}">${esc(text)}</span>${btn}`;
+}
+function bookSource(v, key) {
+  if ('purchase' in (lineOverrides[key] || {})) return '';
+  const s = smart[v._row] && smart[v._row].expense;
+  const { l } = lineIndex.get(key) || {};
+  return s && l && TallySmart.suitsRate(s.ledger, l.rate) ? s.source : 'default';
+}
+/** Bills that want a look: a doubtful or new supplier ledger, or "Book to" left at the default. */
+function needsLook(v) {
+  if (v._row in partyOverrides) return false;
+  const s = smart[v._row];
+  if (!s || TallySmart.needsLook(s)) return true;
+  return v.kind !== 'CN' && !s.expense && !Object.keys(lineOverrides).some(k => k.startsWith(v._row + ':') && 'purchase' in lineOverrides[k]);
+}
+const sameSupplierRows = v => selectedVouchers().filter(o => o._row !== v._row && pushRows[o._row].ctin && pushRows[o._row].ctin === pushRows[v._row].ctin);
+
 function invoiceTableHTML() {
   lineIndex = new Map();
-  const rows = selectedVouchers().map((v, vi) => {
+  const list = selectedVouchers().map((v, vi) => ({ v, vi }));
+  const look = list.filter(x => needsLook(x.v)).length;
+  list.sort((a, b) => (needsLook(b.v) ? 1 : 0) - (needsLook(a.v) ? 1 : 0) || a.vi - b.vi);
+  const rows = list.map(({ v, vi }) => {
     const lines = v.lines || [];
     const party = planItems[vi] || { partyLedger: v.party, isNew: false };
     return lines.map((l, n) => {
@@ -589,25 +667,31 @@ function invoiceTableHTML() {
       lineIndex.set(key, { v, l });
       const ovr = lineOverrides[key] || {};
       const eff = effectiveLedgers(v, l, key);
+      const shown = partyOverrides[v._row] || party.partyLedger;
       const partyCell = canCreateLedgers()
-        ? `<input type="text" class="tparty${v._row in partyOverrides ? ' ovr' : ''}" list="tally-ledgers" data-row="${v._row}" value="${esc(partyOverrides[v._row] || party.partyLedger)}" autocomplete="off" aria-label="${esc(v.invoiceNo)} supplier ledger" title="Post against any ledger in Tally, or type a new name to create one">`
+        ? `<input type="text" class="tparty${v._row in partyOverrides ? ' ovr' : ''}" list="tally-ledgers" data-row="${v._row}" value="${esc(shown)}" autocomplete="off" aria-label="${esc(v.invoiceNo)} supplier ledger" title="Post against any ledger in Tally, or type a new name to create one">`
         : esc(party.partyLedger);
-      // Badge and Reset sit under the box: table cells don't wrap, so beside it they ran into the Invoice column.
       const head = n === 0 ? `
-        <td rowspan="${lines.length}"><div class="tp-party">${partyCell}<div class="tp-party-meta"><span class="tp-party-badge">${party.isNew ? '<span class="bk-badge warn">new ledger</span>' : ''}</span><span class="tp-party-reset">${partyResetHTML(v._row)}</span></div></div></td>
+        <td rowspan="${lines.length}"><div class="tp-party">${partyCell}<div class="tp-sub">2B: ${esc(pushRows[v._row].party)}</div><div class="tp-party-meta"><span class="tp-party-badge">${partyTagHTML(v, party)}</span><span class="tp-party-reset">${partyResetHTML(v._row)}</span></div></div></td>
         <td rowspan="${lines.length}">${esc(v.invoiceNo)}${v.kind === 'CN' ? '<div class="tp-sub">Credit note → Debit Note</div>' : ''}</td>` : '';
-      // Tax ledgers follow step 1 and show as text; they become boxes only when asked for (or already changed).
-      const cells = LINE_FIELDS.map(([f, label]) => !needsField(l, f) ? '<td class="tp-na">–</td>'
-        : (f !== 'purchase' && !editTaxPerInvoice && !(f in ovr)) ? `<td class="tp-auto">${esc(eff[f])}</td>`
-        : `<td><input type="text" class="tl${f in ovr ? ' ovr' : ''}" list="tally-ledgers" data-key="${key}" data-field="${f}" value="${esc(eff[f])}" autocomplete="off" aria-label="${esc(v.invoiceNo)} ${esc(label)}"></td>`).join('');
-      const reset = Object.keys(ovr).length ? `<button type="button" class="tp-link" data-reset="${key}">Reset</button>` : '';
-      return `<tr>${head}<td>${esc(fmtRate(l.rate))}%</td><td class="num">${money(l.taxable)}</td>
+      const cells = LINE_FIELDS.map(([f, label]) => {
+        if (!needsField(l, f)) return '<td class="tp-na">–</td>';
+        if (f !== 'purchase' && !editTaxPerInvoice && !(f in ovr)) return `<td class="tp-auto">${esc(eff[f])}</td>`;
+        const src = f === 'purchase' ? bookSource(v, key) : '';
+        const tag = src ? `<div class="tp-src ${src === 'default' ? 'dflt' : ''}">${esc(BOOK_TAGS[src])}</div>` : '';
+        return `<td><input type="text" class="tl${f in ovr ? ' ovr' : ''}" list="tally-ledgers" data-key="${key}" data-field="${f}" value="${esc(eff[f])}" autocomplete="off" aria-label="${esc(v.invoiceNo)} ${esc(label)}">${tag}</td>`;
+      }).join('');
+      const more = 'purchase' in ovr && n === 0 ? sameSupplierRows(v).length : 0;
+      const reset = (Object.keys(ovr).length ? `<button type="button" class="tp-link" data-reset="${key}">Reset</button>` : '')
+        + (more ? `<button type="button" class="tp-link" data-apply="${key}">Same for ${more} more from this supplier</button>` : '');
+      return `<tr class="${needsLook(v) ? 'tp-look' : ''}">${head}<td>${esc(fmtRate(l.rate))}%</td><td class="num">${money(l.taxable)}</td>
         <td class="num">${money(l.igst + l.cgst + l.sgst + l.cess)}</td>${cells}<td class="tp-reset">${reset}</td></tr>`;
     }).join('');
   }).join('');
-  return `<div style="overflow-x:auto"><table class="bk-table tp-lines"><thead><tr>
+  return `${look ? `<p class="tp-look-count">${look} bill${look === 1 ? '' : 's'} need${look === 1 ? 's' : ''} a look (shown first): a supplier ledger to confirm or create, or a "Book to" ledger left at the default.</p>` : '<p class="tp-look-count ok">Every bill is matched to a supplier and a "Book to" ledger.</p>'}
+    <div style="overflow-x:auto"><table class="bk-table tp-lines"><thead><tr>
     <th>Supplier ledger</th><th>Invoice</th><th>Rate</th><th class="num">Taxable</th><th class="num">Tax</th>
-    ${LINE_FIELDS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    ${LINE_FIELDS.map(([f, l]) => `<th>${esc(f === 'purchase' ? 'Book to' : l)}</th>`).join('')}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 /** Put the current defaults into every invoice cell the user has not changed. */
@@ -616,7 +700,7 @@ function syncLineInputs() {
     const key = inp.dataset.key, f = inp.dataset.field;
     if ((lineOverrides[key] || {})[f] !== undefined) return;
     const { v, l } = lineIndex.get(key);
-    inp.value = defaultLedgers(v, l)[f];
+    inp.value = baseLedgers(v, l)[f];
   });
 }
 
@@ -692,6 +776,7 @@ function renderPushPanel(ledgers) {
 
       <div class="tp-step">2. Check each invoice</div>
       <p class="tp-intro">Each row is filled in from step 1. Change a box only for an invoice that goes somewhere else; changed boxes turn yellow and can be reset.${canCreateLedgers() ? ' <b>Supplier ledger</b>: pick any ledger already in Tally (for example Act Fiber Net for Atria), or type a new name to create one. Any ledger name that is not in Tally is created when you click Create.' : ''}</p>
+      <p class="tp-intro">The supplier ledger and <b>Book to</b> are filled in from what you used last time, then from how your Tally books treated the same supplier before. Tags say where each came from; what you book is remembered for next month in this browser. <button type="button" class="tp-link" id="tp-forget">Forget remembered choices</button></p>
       <label class="tp-toggle"><input type="checkbox" id="tp-edit-tax"> Change tax ledgers on single invoices</label>
       <div id="tp-lines"></div>
 
@@ -717,7 +802,7 @@ function renderPushPanel(ledgers) {
     } else if (t.classList.contains('tl')) {
       const key = t.dataset.key, f = t.dataset.field;
       const { v, l } = lineIndex.get(key);
-      const def = defaultLedgers(v, l)[f];
+      const def = baseLedgers(v, l)[f];
       lineOverrides[key] = lineOverrides[key] || {};
       if (t.value.trim() === def) delete lineOverrides[key][f]; else lineOverrides[key][f] = t.value.trim();
       if (!Object.keys(lineOverrides[key]).length) delete lineOverrides[key];
@@ -732,10 +817,35 @@ function renderPushPanel(ledgers) {
     }
   });
   panel.addEventListener('change', e => {
+    if (e.target.classList.contains('tl') && e.target.dataset.field === 'purchase') redrawInvoiceTable();
     if (e.target.id === 'tcfg-newLedgerGroup') schedulePreview();
     if (e.target.id === 'tp-edit-tax') { editTaxPerInvoice = e.target.checked; redrawInvoiceTable(); }
   });
   panel.addEventListener('click', e => {
+    if (e.target.id === 'tp-forget') {
+      if (!confirm(`Forget the remembered supplier and "Book to" choices for ${booksMeta.company}? What your Tally books show is still used.`)) return;
+      TallySmart.forget(booksMeta.company);
+      computeSmart(knownLedgers); redrawInvoiceTable(); schedulePreview(); return;
+    }
+    const cf = e.target.closest('[data-confirm]');
+    if (cf) {                                   // "Looks similar" accepted: remember it and treat it as known
+      const row = +cf.dataset.confirm, sg = smart[row];
+      if (sg && sg.party.ledger) {
+        TallySmart.remember(booksMeta.company, pushRows[row].ctin, { party: sg.party.ledger }, pushRows[row].party);
+        sg.party.source = 'remembered';
+      }
+      redrawInvoiceTable(); schedulePreview(); return;
+    }
+    const ap = e.target.closest('[data-apply]');
+    if (ap) {                                   // copy this bill's "Book to" to the supplier's other bills
+      const { v } = lineIndex.get(ap.dataset.apply);
+      const ledger = (lineOverrides[ap.dataset.apply] || {}).purchase;
+      sameSupplierRows(v).forEach(o => (o.lines || []).forEach((l, n) => {
+        const k = `${o._row}:${n}`;
+        lineOverrides[k] = { ...(lineOverrides[k] || {}), purchase: ledger };
+      }));
+      redrawInvoiceTable(); schedulePreview(); return;
+    }
     const pr = e.target.closest('[data-party-reset]');
     if (pr) { delete partyOverrides[pr.dataset.partyReset]; redrawInvoiceTable(); schedulePreview(); return; }
     const b = e.target.closest('[data-reset]');
@@ -769,7 +879,7 @@ async function refreshPreview() {
     document.querySelectorAll('.tparty').forEach(inp => {
       const vi = vouchers.findIndex(v => v._row === +inp.dataset.row);
       const badge = inp.parentElement.querySelector('.tp-party-badge');
-      if (badge && planItems[vi]) badge.innerHTML = planItems[vi].isNew ? '<span class="bk-badge warn">new ledger</span>' : '';
+      if (badge && planItems[vi]) badge.innerHTML = partyTagHTML(vouchers[vi], planItems[vi]);
     });
     const newCount = new Set(plan.items.filter(p => p.isNew).map(p => p.partyLedger)).size;
     const toCreate = plan.create || [];
@@ -840,6 +950,13 @@ async function confirmPush(vouchers, cfg) {
   }
 
   results.filter(r => r.ok || r.skipped).forEach(r => { pushSent.add(r._row); pushSel.delete(r._row); });
+  // Remember, per supplier GSTIN, the ledgers just used: next month they are filled in by themselves.
+  results.filter(r => r.ok).forEach(r => {
+    const v = vouchers.find(x => x._row === r._row);
+    if (!v) return;
+    const books = [...new Set((v.lines || []).map(l => (l.ledgers || {}).purchase).filter(Boolean))];
+    TallySmart.remember(booksMeta.company, pushRows[r._row].ctin, { party: r.party, ...(books.length === 1 && v.kind !== 'CN' ? { expense: books[0] } : {}) }, pushRows[r._row].party);
+  });
   refreshPickState();
   const ok = results.filter(r => r.ok), skipped = results.filter(r => r.skipped), bad = results.filter(r => !r.ok && !r.skipped);
   const made = results.filter(r => r.ledgerCreated).length;
