@@ -571,3 +571,10 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .w-cmp span { color: var(--ink-2); font-size: 12px; }
 .w-cmp.better { border-color: var(--green); background: var(--green-light); }
 .w-cmp.same { border-color: var(--accent-line); background: var(--accent-soft); }
+
+/* Send to Tally: where a ledger came from, and bills that want a look */
+.tp-src { font-size: 10.5px; color: var(--green); margin-top: 2px; }
+.tp-src.dflt { color: var(--ink-3); }
+.tp-look-count { font-size: 12px; margin: 6px 0 8px; color: var(--amber); font-weight: 600; }
+.tp-look-count.ok { color: var(--green); }
+.tp-lines tr.tp-look > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }

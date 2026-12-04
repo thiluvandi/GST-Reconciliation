@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  const PREMIUM = ['books-ui.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
+  const PREMIUM = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
   const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   let cfg = null, sb = null, session = null, ent = null, premiumLoaded = false, loading = null;
 
