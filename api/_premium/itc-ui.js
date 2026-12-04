@@ -143,8 +143,8 @@ function renderItc() {
   if (!r.months.length) { out.style.display = 'none'; return; }
 
   const y = r.year;
-  const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+  const card = (label, value, sub, cls = '', jump = '#itc-results >> Month by month', count = 1, rows = '') =>
+    `<div class="summary-card"${jump && typeof jumpAttr === 'function' ? jumpAttr(jump, count, rows) : ''}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
   const withBoth = r.months.filter(m => m.claimed && m.available);
   const ok2b = withBoth.filter(m => m.agrees2b).length;
   const y2 = y.diff2b ? tot(y.diff2b) : null, yb = y.diffBooks ? tot(y.diffBooks) : null;

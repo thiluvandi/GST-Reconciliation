@@ -684,7 +684,7 @@ function invoiceTableHTML() {
       const more = 'purchase' in ovr && n === 0 ? sameSupplierRows(v).length : 0;
       const reset = (Object.keys(ovr).length ? `<button type="button" class="tp-link" data-reset="${key}">Reset</button>` : '')
         + (more ? `<button type="button" class="tp-link" data-apply="${key}">Same for ${more} more from this supplier</button>` : '');
-      return `<tr class="${needsLook(v) ? 'tp-look' : ''}">${head}<td>${esc(fmtRate(l.rate))}%</td><td class="num">${money(l.taxable)}</td>
+      return `<tr class="${needsLook(v) ? 'tp-look' : ''}${party.isNew ? ' tp-isnew' : ''}">${head}<td>${esc(fmtRate(l.rate))}%</td><td class="num">${money(l.taxable)}</td>
         <td class="num">${money(l.igst + l.cgst + l.sgst + l.cess)}</td>${cells}<td class="tp-reset">${reset}</td></tr>`;
     }).join('');
   }).join('');
@@ -899,9 +899,9 @@ async function refreshPreview() {
     if (plan.missing.length) problems.push(`These ledgers are not in Tally — pick existing ones: ${plan.missing.map(m => m || '(blank)').join(', ')}`);
     box.innerHTML = `
       <div class="summary-grid" style="grid-template-columns:repeat(3,1fr)">
-        <div class="summary-card"><div class="sc-label">Vouchers to create</div><div class="sc-value">${toBook}</div><div class="sc-sub">${esc(booksMeta.company)}</div></div>
-        <div class="summary-card"><div class="sc-label">New supplier ledgers</div><div class="sc-value ${newCount ? 'mismatch' : 'match'}">${newCount}</div><div class="sc-sub">created under Sundry Creditors</div></div>
-        <div class="summary-card"><div class="sc-label">Input tax booked</div><div class="sc-value">₹${money(vouchers.reduce((s, v) => s + (v.kind === 'CN' ? -1 : 1) * (v.igst + v.cgst + v.sgst + v.cess), 0))}</div><div class="sc-sub">net of debit notes</div></div>
+        <div class="summary-card"${jumpAttr('#tp-lines', toBook)}><div class="sc-label">Vouchers to create</div><div class="sc-value">${toBook}</div><div class="sc-sub">${esc(booksMeta.company)}</div></div>
+        <div class="summary-card"${jumpAttr('#tp-lines', newCount, '#tp-lines tr.tp-isnew')}><div class="sc-label">New supplier ledgers</div><div class="sc-value ${newCount ? 'mismatch' : 'match'}">${newCount}</div><div class="sc-sub">created under Sundry Creditors</div></div>
+        <div class="summary-card"${jumpAttr('.tp-ratesum', vouchers.length)}><div class="sc-label">Input tax booked</div><div class="sc-value">₹${money(vouchers.reduce((s, v) => s + (v.kind === 'CN' ? -1 : 1) * (v.igst + v.cgst + v.sgst + v.cess), 0))}</div><div class="sc-sub">net of debit notes</div></div>
       </div>
       ${problems.map(t => `<div class="notice notice-error" style="margin-bottom:10px"><span>${esc(t)}</span></div>`).join('')}
       ${(() => {

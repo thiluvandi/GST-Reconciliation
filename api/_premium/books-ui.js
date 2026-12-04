@@ -172,15 +172,15 @@ const onlyBooksCols = [
 
 function renderBooksResult(r) {
   const c = r.summary.counts, itc = r.summary.itc;
-  const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+  const card = (label, value, sub, cls = '', jump = null, count = 0, rows = '') =>
+    `<div class="summary-card"${jump && typeof jumpAttr === 'function' ? jumpAttr(jump, count, rows) : ''}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
 
   const cards = [
-    card('Matched', c.matched, `of ${c.books} book entries${c.smartMatched ? ` · ${c.smartMatched} by smart matching` : ''}`, 'match'),
-    card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match'),
-    card('Need your check', c.probable + c.possible, `${c.probable} probable · ${c.possible} possible`, (c.probable + c.possible) ? 'mismatch' : 'match'),
-    card('In 2B, not in books', c.only2b, `ITC ₹${money(itc.only2b)} not yet booked`, c.only2b ? 'mismatch' : 'match'),
-    card('In books, not in 2B', c.onlyBooks + c.noGstin, `ITC ₹${money(itc.onlyBooks)} supplier hasn't reported${c.bookedTwice ? ` · ${c.bookedTwice} booked twice` : ''}`, (c.onlyBooks + c.noGstin) ? 'mismatch' : 'match'),
+    card('Matched', c.matched, `of ${c.books} book entries${c.smartMatched ? ` · ${c.smartMatched} by smart matching` : ''}`, 'match', '#books-results >> Matched', c.matched),
+    card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match', '#books-results >> Amount differs', c.differs),
+    card('Need your check', c.probable + c.possible, `${c.probable} probable · ${c.possible} possible`, (c.probable + c.possible) ? 'mismatch' : 'match', '#books-results >> Probable matches | Possible matches', c.probable + c.possible),
+    card('In 2B, not in books', c.only2b, `ITC ₹${money(itc.only2b)} not yet booked`, c.only2b ? 'mismatch' : 'match', '#books-results >> In GSTR-2B, not in books', c.only2b),
+    card('In books, not in 2B', c.onlyBooks + c.noGstin, `ITC ₹${money(itc.onlyBooks)} supplier hasn't reported${c.bookedTwice ? ` · ${c.bookedTwice} booked twice` : ''}`, (c.onlyBooks + c.noGstin) ? 'mismatch' : 'match', '#books-results >> Suppliers to chase | In books, not in GSTR-2B | In books, no usable GSTIN', c.onlyBooks + c.noGstin),
   ].join('');
 
   const probableCols = pairCols.slice(0, 8).concat([{ label: 'Note', get: e => (e.amountsAgree ? '' : 'Amounts differ — ') + (e.note || 'No GSTIN in books') }]);
