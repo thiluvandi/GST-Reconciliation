@@ -241,29 +241,33 @@ function buildSummaryCards(containerId, g1, g2b, g3b, months) {
       value: '₹ ' + fmt(totalSales1),
       sub:   'Incl. tax',
       cls:   '',
+      jump:  ['#tbl-1-sales', totalSales1],
     },
     {
       label: 'GSTR-3B Total Sales',
       value: '₹ ' + fmt(totalSales3b),
       sub:   'Incl. tax',
       cls:   '',
+      jump:  ['#tbl-3b-sales', totalSales3b],
     },
     {
       label: 'Sales Difference',
       value: '₹ ' + fmt(Math.abs(salesGap)),
       sub:   Math.abs(salesGap) < 1 ? 'No gap' : (salesGap > 0 ? '1 ahead of 3B' : '3B ahead of 1'),
       cls:   Math.abs(salesGap) < 1 ? 'match' : 'mismatch',
+      jump:  ['#tbl-recon-sales', Math.abs(salesGap) >= 1 ? 1 : 0],
     },
     {
       label: 'Months with Mismatch',
       value: String(mismatches),
       sub:   `Of ${months.length} month${months.length !== 1 ? 's' : ''}`,
       cls:   mismatches === 0 ? 'match' : 'mismatch',
+      jump:  ['#tbl-recon-sales', mismatches],
     },
   ];
 
   document.getElementById(containerId).innerHTML = cards.map(c => `
-    <div class="summary-card">
+    <div class="summary-card"${c.jump && typeof jumpAttr === 'function' ? jumpAttr(c.jump[0], c.jump[1]) : ''}>
       <div class="sc-label">${c.label}</div>
       <div class="sc-value ${c.cls}">${c.value}</div>
       <div class="sc-sub">${c.sub}</div>

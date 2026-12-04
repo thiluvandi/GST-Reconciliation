@@ -120,15 +120,15 @@ function monthTableHTML(months) {
 function renderSalesResult(s) {
   const r = s.invoices, c = r.summary.counts;
   const agree = s.months.filter(m => m.agrees).length;
-  const card = (label, value, sub, cls = '') =>
-    `<div class="summary-card"><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
+  const card = (label, value, sub, cls = '', jump = null, count = 0, rows = '') =>
+    `<div class="summary-card"${jump && typeof jumpAttr === 'function' ? jumpAttr(jump, count, rows) : ''}><div class="sc-label">${esc(label)}</div><div class="sc-value ${cls}">${value}</div><div class="sc-sub">${esc(sub)}</div></div>`;
   const invoiceLevel = s.months.some(m => !m.totalsOnly);
   const cards = [
-    card('Months that agree', `${agree}/${s.months.length}`, 'GSTR-1 vs books totals', agree === s.months.length ? 'match' : 'mismatch'),
-    invoiceLevel ? card('Invoices matched', c.matched, `${c.smartMatched ? c.smartMatched + ' by smart matching' : 'B2B, B2CL, exports, notes'}`, 'match') : '',
-    invoiceLevel ? card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match') : '',
-    invoiceLevel ? card('In GSTR-1, not in books', c.only2b, 'reported but not in Tally', c.only2b ? 'mismatch' : 'match') : '',
-    invoiceLevel ? card('In books, not in GSTR-1', c.onlyBooks, 'B2B sales not reported', c.onlyBooks ? 'mismatch' : 'match') : '',
+    card('Months that agree', `${agree}/${s.months.length}`, 'GSTR-1 vs books totals', agree === s.months.length ? 'match' : 'mismatch', '#sales-results >> Month by month', s.months.length),
+    invoiceLevel ? card('Invoices matched', c.matched, `${c.smartMatched ? c.smartMatched + ' by smart matching' : 'B2B, B2CL, exports, notes'}`, 'match', '#sales-results >> Matched', c.matched) : '',
+    invoiceLevel ? card('Amount differs', c.differs, 'same invoice, different tax', c.differs ? 'mismatch' : 'match', '#sales-results >> Amount differs', c.differs) : '',
+    invoiceLevel ? card('In GSTR-1, not in books', c.only2b, 'reported but not in Tally', c.only2b ? 'mismatch' : 'match', '#sales-results >> In GSTR-1, not in books', c.only2b) : '',
+    invoiceLevel ? card('In books, not in GSTR-1', c.onlyBooks, 'B2B sales not reported', c.onlyBooks ? 'mismatch' : 'match', '#sales-results >> In books, not in GSTR-1', c.onlyBooks) : '',
   ].join('');
   const out = document.getElementById('sales-results');
   out.innerHTML = `

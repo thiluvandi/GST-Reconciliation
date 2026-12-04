@@ -545,3 +545,10 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 .tp-look-count { font-size: 12px; margin: 6px 0 8px; color: var(--amber); font-weight: 600; }
 .tp-look-count.ok { color: var(--green); }
 .tp-lines tr.tp-look > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Summary cards that jump to what they count */
+.summary-card[data-jump] { cursor: pointer; transition: border-color .15s, transform .15s; }
+.summary-card[data-jump]:hover, .summary-card[data-jump]:focus-visible { border-color: var(--accent); transform: translateY(-1px); outline: none; }
+@keyframes jumpFlash { 0%, 35% { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent); } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+.jump-flash { animation: jumpFlash 1.8s ease-out; }
+tr.jump-flash > td { animation: jumpFlash 1.8s ease-out; }
