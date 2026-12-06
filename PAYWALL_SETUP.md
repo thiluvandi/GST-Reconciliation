@@ -24,7 +24,7 @@ The Pro scripts sit in `api/_premium/` and are handed out by `/api/premium` only
 
 1. Dashboard → Subscriptions → Plans: create two plans, **Monthly ₹824.82** (period monthly, interval 1) and **Yearly ₹8,248.20** (period yearly, interval 1), in INR: ₹699 and ₹6,990 plus 18% GST. Copy both plan ids (`plan_…`).
 2. Settings → API Keys: generate keys. Use **Test mode** keys first.
-3. Settings → Webhooks: add `https://gst.boltyards.com/api/razorpay-webhook` (use the preview URL while testing), set a secret, and tick all `subscription.*` events.
+3. Webhook (**optional**): the site checks Razorpay itself whenever a plan may have changed (period ended, payment in progress, or not checked for a day), so renewals and cancellations are picked up on the customer's next visit without it. A webhook only makes that instant. If you add one, do it for the live site only (`https://gst.boltyards.com/api/razorpay-webhook`, all `subscription.*` events, a secret in `RAZORPAY_WEBHOOK_SECRET`); Vercel's preview protection blocks it on preview addresses.
 
 ## 3. Vercel (environment variables)
 

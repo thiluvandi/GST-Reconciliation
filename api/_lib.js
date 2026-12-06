@@ -150,4 +150,34 @@ function fromSubscription(s) {
   };
 }
 
-module.exports = { env, send, fail, readRaw, readJson, getUser, getProfile, updateProfile, entitlement, razorpay, hmacHex, safeEqual, fromSubscription };
+/**
+ * Keep the plan right without relying on Razorpay's webhook: when the stored
+ * status could be out of date, ask Razorpay for the subscription and save what
+ * it says. "Could be out of date" means: the paid period has ended (did it
+ * renew?), a payment is in progress or failing (created / authenticated /
+ * pending / halted), or nothing was checked for a day. At most once every 10
+ * minutes per user, so opening the site stays fast. Never throws: on any
+ * problem the stored profile is used as it is.
+ */
+async function syncFromRazorpay(profile) {
+  try {
+    const id = profile && profile.razorpay_subscription_id;
+    if (!id || !process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) return profile;
+    const now = Date.now();
+    const end = profile.current_period_end ? Date.parse(profile.current_period_end) : 0;
+    const checked = profile.updated_at ? Date.parse(profile.updated_at) : 0;
+    const finished = ['completed', 'expired'].includes(profile.plan_status) || (profile.plan_status === 'cancelled' && end && end < now);
+    if (finished) return profile;
+    const due = !end || end < now || ['created', 'authenticated', 'pending', 'halted'].includes(profile.plan_status) || now - checked > 864e5;
+    if (!due || now - checked < 10 * 60 * 1000) return profile;
+    const r = await razorpay(`subscriptions/${encodeURIComponent(id)}`);
+    if (!r.ok) return profile;
+    const rows = await updateProfile(`user_id=eq.${encodeURIComponent(profile.user_id)}`, fromSubscription(await r.json()));
+    return rows[0] || profile;
+  } catch (e) {
+    console.error('razorpay sync', e);
+    return profile;
+  }
+}
+
+module.exports = { env, send, fail, syncFromRazorpay, readRaw, readJson, getUser, getProfile, updateProfile, entitlement, razorpay, hmacHex, safeEqual, fromSubscription };
