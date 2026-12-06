@@ -166,7 +166,12 @@
     };
   }
 
-  function priceText(p) { return p ? `₹${Number(p).toLocaleString('en-IN')}` : ''; }
+  // With GST on top the plan charges price + 18%: show both, so checkout holds no surprise.
+  function priceText(p) {
+    if (!p) return '';
+    const n = Number(p), inr = v => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    return cfg.gstOnTop ? `${inr(n)} + GST (${inr(Math.round(n * 118) / 100)})` : inr(n);
+  }
   function openUpgrade() {
     if (!session) return openSignIn();
     const m = modal(`<h3>Upgrade to Bolt Yards Pro</h3><p class="modal-sub">Books vs 2B with Tally, File 3B, ledgers and more. Cancel any time.</p>
@@ -175,7 +180,7 @@
         <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span></button>
       </div>
       <p class="modal-err" id="m-err"></p>
-      <p class="modal-fine">Payments are handled by Razorpay. GST invoice by email.</p>`);
+      <p class="modal-fine">Payments are handled by Razorpay.${cfg.gstOnTop ? ' Prices are before 18% GST; the amount in brackets is what you pay.' : ''} GST invoice by email.</p>`);
     m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
   }
 

@@ -9,6 +9,7 @@ module.exports = async (req, res) => {
       supabaseAnonKey: env('SUPABASE_ANON_KEY'),
       razorpayKeyId: env('RAZORPAY_KEY_ID'),
       prices: { monthly: process.env.PRICE_MONTHLY || '', yearly: process.env.PRICE_YEARLY || '' },
+      gstOnTop: /^(1|yes|true)$/i.test(process.env.GST_ON_TOP || ''),   // prices shown before 18% GST, which the plan amount includes
       trialDays: Number(process.env.TRIAL_DAYS || 14),
     });
   } catch (e) { fail(res, e); }

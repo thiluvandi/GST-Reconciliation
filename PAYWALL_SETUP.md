@@ -22,7 +22,7 @@ The Pro scripts sit in `api/_premium/` and are handed out by `/api/premium` only
 
 ## 2. Razorpay (payments)
 
-1. Dashboard → Subscriptions → Plans: create two plans, **Monthly** (period monthly, interval 1) and **Yearly** (period yearly, interval 1), in INR. Copy both plan ids (`plan_…`).
+1. Dashboard → Subscriptions → Plans: create two plans, **Monthly ₹824.82** (period monthly, interval 1) and **Yearly ₹8,248.20** (period yearly, interval 1), in INR: ₹699 and ₹6,990 plus 18% GST. Copy both plan ids (`plan_…`).
 2. Settings → API Keys: generate keys. Use **Test mode** keys first.
 3. Settings → Webhooks: add `https://gst.boltyards.com/api/razorpay-webhook` (use the preview URL while testing), set a secret, and tick all `subscription.*` events.
 
@@ -40,8 +40,9 @@ Project → Settings → Environment Variables (Preview first, Production when g
 | `RAZORPAY_WEBHOOK_SECRET` | the webhook secret you set (secret) |
 | `RAZORPAY_PLAN_MONTHLY` | monthly plan id |
 | `RAZORPAY_PLAN_YEARLY` | yearly plan id |
-| `PRICE_MONTHLY` | price shown on the page, e.g. `499` |
-| `PRICE_YEARLY` | e.g. `4999` |
+| `PRICE_MONTHLY` | price before GST, `699` |
+| `PRICE_YEARLY` | `6990` |
+| `GST_ON_TOP` | `yes` (plans charge price + 18%: ₹824.82 / ₹8,248.20) |
 | `TRIAL_DAYS` | `14` |
 
 Never put any of these in the repository.
