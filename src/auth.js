@@ -168,8 +168,9 @@
 
   // With GST on top the plan charges price + 18%: show both, so checkout holds no surprise.
   function priceText(p) {
-    if (!p) return '';
-    const n = Number(p), inr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+    const n = Number(String(p || '').replace(/[^0-9.]/g, ''));
+    if (!p || !isFinite(n) || n <= 0) return '';
+    const inr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
     return cfg.gstOnTop ? `${inr(n)} + GST (${inr(Math.round(n * 118) / 100)})` : inr(n);
   }
   function openUpgrade() {
