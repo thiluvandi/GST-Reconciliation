@@ -13,6 +13,10 @@ create table if not exists public.profiles (
   updated_at               timestamptz not null default now()
 );
 
+-- Dec 2026: when the user asked to cancel at the end of the paid period. Razorpay keeps such a
+-- subscription "active" until then and does not say it is cancelling, so we keep it here.
+alter table public.profiles add column if not exists cancel_requested_at timestamptz;
+
 -- Users may read their own row; only the server (service role) writes.
 alter table public.profiles enable row level security;
 drop policy if exists "read own profile" on public.profiles;

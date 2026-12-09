@@ -29,7 +29,9 @@ module.exports = async (req, res) => {
       const hint = r.status === 400 || r.status === 404 ? ` Checked ${planVar} = "${planId}" with a ${keyMode}.` : '';
       return send(res, 502, { error: 'Could not start the payment.' + why + hint });
     }
-    await updateProfile(`user_id=eq.${encodeURIComponent(user.id)}`, { razorpay_subscription_id: s.id, plan, plan_status: s.status || 'created' });
+    const filter = `user_id=eq.${encodeURIComponent(user.id)}`, patch = { razorpay_subscription_id: s.id, plan, plan_status: s.status || 'created' };
+    // A new subscription clears an old cancel request (column added Dec 2026; works without it too).
+    try { await updateProfile(filter, { ...patch, cancel_requested_at: null }); } catch (e) { await updateProfile(filter, patch); }
     send(res, 200, { subscriptionId: s.id, keyId: env('RAZORPAY_KEY_ID'), email: user.email });
   } catch (e) { fail(res, e); }
 };

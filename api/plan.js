@@ -7,9 +7,11 @@ const { send, fail, readJson, getUser, getProfile, updateProfile, razorpay, from
 
 const iso = sec => (sec ? new Date(sec * 1000).toISOString() : null);
 
-// What the page needs to describe the plan. Razorpay keeps a cycle-end cancel as a
-// scheduled change on a still-active subscription, so both signs are read.
-function describe(s) {
+// What the page needs to describe the plan. A cancel at the end of the period leaves the
+// subscription "active" at Razorpay with nothing in its reply to show it (seen in test
+// mode, Dec 2026), so our own record of the request (profiles.cancel_requested_at) is
+// what tells. Razorpay's own signs are read too, in case they appear.
+function describe(s, profile) {
   return {
     subscriptionId: s.id,
     status: s.status || null,
@@ -17,7 +19,8 @@ function describe(s) {
     chargeAt: iso(s.charge_at),
     endedAt: iso(s.ended_at),
     paidCount: s.paid_count ?? null,
-    cancelAtEnd: s.status === 'active' && !!(s.has_scheduled_changes || s.change_scheduled_at || s.cancel_at_cycle_end),
+    cancelAtEnd: s.status === 'active' && !!((profile && profile.cancel_requested_at) || s.has_scheduled_changes || s.change_scheduled_at || s.cancel_at_cycle_end
+      || s.remaining_count === 0 || (s.end_at && s.current_end && s.end_at <= s.current_end)),
     manageUrl: s.short_url || null,
   };
 }
@@ -40,7 +43,8 @@ module.exports = async (req, res) => {
       if (!id) return send(res, 200, { email: user.email, ...entitlement(profile), subscription: null });
       const s = await fetchSub(id);
       const rows = await updateProfile(filter, fromSubscription(s));
-      return send(res, 200, { email: user.email, ...entitlement(rows[0] || profile), subscription: describe(s) });
+      const p = rows[0] || profile;
+      return send(res, 200, { email: user.email, ...entitlement(p), subscription: describe(s, p) });
     }
 
     if (req.method === 'POST') {
@@ -49,15 +53,20 @@ module.exports = async (req, res) => {
       if (!id) return send(res, 400, { error: 'There is no plan to cancel.' });
       const r = await razorpay(`subscriptions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ cancel_at_cycle_end: 1 }) });
       const s = await r.json().catch(() => ({}));
-      if (!r.ok) {
+      // Already cancelled (e.g. a second click, or done earlier): fine, just record it.
+      const already = !r.ok && /cancel/i.test(String((s.error && s.error.description) || ''));
+      if (!r.ok && !already) {
         console.error('razorpay cancel', r.status, s);
         return send(res, 502, { error: 'Could not cancel the plan' + (s.error && s.error.description ? ` (Razorpay: ${String(s.error.description).slice(0, 200)})` : '') + '. Please try again or write to us.' });
       }
       const fresh = s && s.id ? s : await fetchSub(id);
-      const rows = await updateProfile(filter, fromSubscription(fresh));
-      const d = describe(fresh);
+      let rows = await updateProfile(filter, fromSubscription(fresh));
+      try { rows = await updateProfile(filter, { cancel_requested_at: new Date().toISOString() }); }
+      catch (e) { console.error('cancel_requested_at not saved (run the schema update)', e.message); }
+      const p = rows[0] || profile;
+      const d = describe(fresh, p);
       if (fresh.status === 'active') d.cancelAtEnd = true;   // Razorpay accepted the cycle-end cancel
-      return send(res, 200, { email: user.email, ...entitlement(rows[0] || profile), subscription: d });
+      return send(res, 200, { email: user.email, ...entitlement(p), subscription: d });
     }
 
     send(res, 405, { error: 'GET or POST only' });

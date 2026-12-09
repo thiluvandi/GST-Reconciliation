@@ -14,6 +14,7 @@ The Pro scripts sit in `api/_premium/` and are handed out by `/api/premium` only
 
 1. ~~Create a project~~ Done: "GST Chrome Extension" (Mumbai).
 2. ~~Run `supabase/schema.sql`~~ Done 3 Dec 2026 (table, read rule and sign-up trigger checked).
+   - **Dec 2026 addition, run once:** `alter table public.profiles add column if not exists cancel_requested_at timestamptz;` (Manage plan remembers a cancel at the end of the period; Razorpay keeps such a plan "active" until then.)
 3. Authentication → Providers:
    - **Email**: on (default). With Supabase's built-in sender the email holds a sign-in **link** (templates can't be edited until you add your own SMTP), and only a few emails an hour can be sent. Before launch, add an SMTP service (Authentication → Emails → SMTP Settings, e.g. Resend or Zoho Mail); you can then add `{{ .Token }}` to the "Magic link or OTP" template if you also want a 6-digit code. The site handles both.
    - **Google**: on. Create an OAuth client in Google Cloud Console (type Web), add the redirect URL Supabase shows, paste the client id and secret into Supabase.
