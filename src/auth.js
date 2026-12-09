@@ -117,9 +117,11 @@
     if (ent) badge = ent.reason === 'paid' ? `<span class="plan-badge pro">Pro · ${esc(ent.plan || '')}</span>`
       : ent.reason === 'trial' ? `<span class="plan-badge trial">Trial · ${daysLeft(ent.trialEndsAt)} day${daysLeft(ent.trialEndsAt) === 1 ? '' : 's'} left</span>`
       : '<span class="plan-badge off">Free</span>';
-    box.innerHTML = `${badge}${ent && ent.reason !== 'paid' ? '<button type="button" class="acct-btn up" id="acct-up">Upgrade</button>' : ''}
+    const manage = ent && ent.planStatus ? '<button type="button" class="acct-btn" id="acct-manage">Manage plan</button>' : '';
+    box.innerHTML = `${badge}${ent && ent.reason !== 'paid' ? '<button type="button" class="acct-btn up" id="acct-up">Upgrade</button>' : ''}${manage}
       <span class="acct-mail" title="${esc(email)}">${esc(email)}</span><button type="button" class="acct-btn ghost" id="acct-out">Sign out</button>`;
     if ($('acct-up')) $('acct-up').onclick = openUpgrade;
+    if ($('acct-manage')) $('acct-manage').onclick = openManage;
     $('acct-out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   }
 
@@ -198,6 +200,49 @@
       </div>
       <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST; the amount in brackets is what you pay. ' : ''}GST invoice by email.</p>`);
     m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
+  }
+
+  // ── Manage plan: what Razorpay says now, and cancel at the end of the paid period ──
+  const longDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  function planLines(p) {
+    const s = p.subscription, end = longDate((s && s.currentEnd) || p.periodEnd);
+    const name = p.plan === 'yearly' ? 'Yearly' : p.plan === 'monthly' ? 'Monthly' : 'Pro';
+    const price = cfg && cfg.prices ? priceText(p.plan === 'yearly' ? cfg.prices.yearly : cfg.prices.monthly) : '';
+    let state = '', canCancel = false;
+    const st = s ? s.status : p.planStatus;
+    if (st === 'active' && s && s.cancelAtEnd) state = `Cancelled. No more charges; Pro stays on until <b>${esc(end)}</b>.`;
+    else if (st === 'active') { state = `Active. Renews on <b>${esc(longDate(s && s.chargeAt) || end)}</b>.`; canCancel = true; }
+    else if (st === 'authenticated') { state = 'Payment set up; the first charge is being processed.'; canCancel = true; }
+    else if (st === 'pending') { state = `The last renewal did not go through; Razorpay is retrying. Pro stays on until <b>${esc(end)}</b>.`; canCancel = true; }
+    else if (st === 'halted') state = 'Renewals stopped after failed payments. Upgrade again to continue.';
+    else if (st === 'cancelled') state = p.reason === 'paid' ? `Cancelled. No more charges; Pro stays on until <b>${esc(end)}</b>.` : 'Cancelled. The paid period has ended.';
+    else if (st === 'completed' || st === 'expired') state = 'This plan has ended.';
+    else state = esc(st || 'No plan');
+    return { html: `<div class="plan-box"><div class="plan-row"><span>Plan</span><b>${esc(name)}${price ? ' · ' + esc(price) : ''}</b></div>
+      <div class="plan-row"><span>Status</span><span>${state}</span></div>
+      ${s && s.paidCount != null ? `<div class="plan-row"><span>Payments</span><span>${esc(s.paidCount)} so far</span></div>` : ''}</div>`, canCancel, end };
+  }
+  async function openManage() {
+    const m = modal(`<h3>Your plan</h3><p class="modal-sub">Checking with Razorpay…</p><div id="m-plan"></div><p class="modal-err" id="m-err"></p>`);
+    const err = t => { const e = m.querySelector('#m-err'); if (e) e.textContent = t || ''; };
+    const show = p => {
+      ent = p; renderAccount();
+      const { html, canCancel, end } = planLines(p);
+      m.querySelector('.modal-sub').textContent = p.email || '';
+      m.querySelector('#m-plan').innerHTML = html + (canCancel ? `<div id="m-cancel-area"><button type="button" class="btn-reset wide" id="m-cancel">Cancel plan</button>
+        <p class="modal-fine">You keep Pro until the end of the period you have paid for${end ? ` (${esc(end)})` : ''}. No refund for the current period; nothing more is charged.</p></div>` : '');
+      const c = m.querySelector('#m-cancel'); if (!c) return;
+      c.onclick = () => {
+        m.querySelector('#m-cancel-area').innerHTML = `<p class="plan-confirm">Cancel your plan? No more charges. Pro stays on until <b>${esc(end)}</b>, then the Pro sections lock.</p>
+          <div class="plan-btns"><button type="button" class="btn-reset" id="m-keep">Keep my plan</button><button type="button" class="btn-run" id="m-yes">Yes, cancel</button></div>`;
+        m.querySelector('#m-keep').onclick = () => show(p);
+        m.querySelector('#m-yes').onclick = async e => {
+          e.target.disabled = true; e.target.textContent = 'Cancelling…'; err('');
+          try { show(await api('/api/plan', { action: 'cancel' })); } catch (x) { err(x.message); e.target.disabled = false; e.target.textContent = 'Yes, cancel'; }
+        };
+      };
+    };
+    try { show(await api('/api/plan')); } catch (e) { m.querySelector('.modal-sub').textContent = ''; err(e.message); }
   }
 
   function loadRazorpay() {
