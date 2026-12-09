@@ -13,7 +13,7 @@
 const crypto = require('crypto');
 
 const env = name => {
-  const v = process.env[name];
+  const v = String(process.env[name] || '').trim().replace(/^["']|["']$/g, '').trim();   // a pasted space or quotes would break ids and keys
   if (!v) throw Object.assign(new Error(`Server is not configured (${name} missing)`), { status: 503 });
   return v;
 };
