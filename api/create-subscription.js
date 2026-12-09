@@ -19,7 +19,11 @@ module.exports = async (req, res) => {
       }),
     });
     const s = await r.json();
-    if (!r.ok || !s.id) { console.error('razorpay create', r.status, s); return send(res, 502, { error: 'Could not start the payment. Please try again.' }); }
+    if (!r.ok || !s.id) {
+      console.error('razorpay create', r.status, s);
+      const why = s && s.error && s.error.description ? ` (Razorpay: ${String(s.error.description).slice(0, 200)})` : ` (Razorpay ${r.status})`;
+      return send(res, 502, { error: 'Could not start the payment.' + why });
+    }
     await updateProfile(`user_id=eq.${encodeURIComponent(user.id)}`, { razorpay_subscription_id: s.id, plan, plan_status: s.status || 'created' });
     send(res, 200, { subscriptionId: s.id, keyId: env('RAZORPAY_KEY_ID'), email: user.email });
   } catch (e) { fail(res, e); }
