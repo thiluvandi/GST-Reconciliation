@@ -169,7 +169,7 @@
   // With GST on top the plan charges price + 18%: show both, so checkout holds no surprise.
   function priceText(p) {
     if (!p) return '';
-    const n = Number(p), inr = v => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const n = Number(p), inr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
     return cfg.gstOnTop ? `${inr(n)} + GST (${inr(Math.round(n * 118) / 100)})` : inr(n);
   }
   function openUpgrade() {
@@ -180,7 +180,11 @@
         <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span></button>
       </div>
       <p class="modal-err" id="m-err"></p>
-      <p class="modal-fine">Payments are handled by Razorpay.${cfg.gstOnTop ? ' Prices are before 18% GST; the amount in brackets is what you pay.' : ''} GST invoice by email.</p>`);
+      <div class="pay-secure">
+        <a href="https://razorpay.com/" target="_blank" rel="noopener"><img referrerpolicy="origin" src="https://badges.razorpay.com/badge-light.png" width="113" height="45" alt="Payments powered by Razorpay"></a>
+        <div class="pay-methods" aria-label="Ways to pay">${['UPI', 'Visa', 'Mastercard', 'RuPay', 'Net banking'].map(x => `<span>${x}</span>`).join('')}</div>
+      </div>
+      <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST; the amount in brackets is what you pay. ' : ''}GST invoice by email.</p>`);
     m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
   }
 
