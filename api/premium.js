@@ -19,5 +19,8 @@ module.exports = async (req, res) => {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'private, no-store');
     res.end(code);
-  } catch (e) { fail(res, e); }
+  } catch (e) {
+    if (e && e.code === 'ENOENT') { console.error('premium file missing', e.path); res.statusCode = 500; res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ error: 'Pro file missing on the server' })); }
+    fail(res, e);
+  }
 };

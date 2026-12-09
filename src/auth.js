@@ -18,7 +18,7 @@
 
   const PREMIUM = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
   const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  let cfg = null, sb = null, session = null, ent = null, premiumLoaded = false, loading = null;
+  let cfg = null, sb = null, session = null, ent = null, premiumLoaded = false, loading = null, loadError = '';
 
   // The extension's bridge may post Tally rows or "Prepare GSTR-3B" before the Pro
   // scripts are in; keep those messages and replay them once they are loaded.
@@ -36,6 +36,7 @@
   async function loadPremium() {
     if (premiumLoaded) return;
     if (loading) return loading;
+    loadError = '';
     loading = (async () => {
       const token = session && session.access_token;
       // Scripts that wait for DOMContentLoaded must still start: the page is already loaded.
@@ -45,7 +46,10 @@
       try {
         for (const f of PREMIUM) {
           const r = await fetch(cfg ? `/api/premium?f=${encodeURIComponent(f)}` : `/api/_premium/${f}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-          if (!r.ok) throw new Error(r.status === 402 ? 'Your trial or plan has ended.' : `Could not load ${f} (${r.status}).`);
+          if (!r.ok) {
+            const why = await r.text().then(t => { try { return JSON.parse(t).error || t; } catch (e) { return t; } }).catch(() => '');
+            throw new Error(r.status === 402 ? 'Your trial or plan has ended.' : `could not load ${f} (${r.status}${why ? ': ' + String(why).slice(0, 160) : ''}).`);
+          }
           const url = URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' }));
           await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = () => bad(new Error('Could not run ' + f)); document.body.appendChild(s); });
           URL.revokeObjectURL(url);
@@ -59,7 +63,7 @@
       // Ledger files the extension dropped in before the Pro scripts were here.
       const li = $('file-ledger'); if (li && li.files && li.files.length) li.dispatchEvent(new Event('change'));
       held.splice(0).forEach(d => window.postMessage(d, location.origin));
-    })().catch(err => { loading = null; showNotice(err.message); throw err; });
+    })().catch(err => { loading = null; loadError = err.message || 'Unknown error'; console.error('Pro scripts', err); throw err; });
     return loading;
   }
 
@@ -72,10 +76,15 @@
       const name = card.getAttribute('data-premium');
       const signedIn = !!session;
       const ended = signedIn && ent && !ent.entitled;
+      const failed = signedIn && ent && ent.entitled && loadError;
+      const msg = !signedIn ? `Sign in to start your free ${esc((cfg && cfg.trialDays) || 14)}-day trial. No card needed.`
+        : ended ? 'Your free trial has ended. Upgrade to keep using it.'
+        : failed ? `Your plan is active, but the Pro tools did not load: ${esc(loadError)}`
+        : 'Checking your plan…';
       box.innerHTML = `<div class="lock-ic">${LOCK_SVG}</div><div class="lock-txt"><b>${esc(name)}</b> is part of <b>Bolt Yards Pro</b>.
-        <span>${signedIn ? (ended ? 'Your free trial has ended. Upgrade to keep using it.' : 'Checking your plan…') : `Sign in to start your free ${esc((cfg && cfg.trialDays) || 14)}-day trial. No card needed.`}</span></div>
-        <button type="button" class="btn-run lock-go">${signedIn ? (ended ? 'Upgrade' : 'Please wait') : 'Sign in'}</button>`;
-      box.querySelector('.lock-go').onclick = () => (signedIn ? openUpgrade() : openSignIn());
+        <span>${msg}</span></div>
+        <button type="button" class="btn-run lock-go">${!signedIn ? 'Sign in' : ended ? 'Upgrade' : failed ? 'Try again' : 'Please wait'}</button>`;
+      box.querySelector('.lock-go').onclick = () => (!signedIn ? openSignIn() : failed ? loadPremium().catch(() => lockAll()) : ended ? openUpgrade() : null);
     });
     // The File 3B panel's own button: show the plan box instead of an empty panel.
     const b = $('btn-file3b');
@@ -217,7 +226,7 @@
           try {
             ent = await api('/api/verify-subscription', resp);
             closeModal(); renderAccount();
-            if (ent.entitled) await loadPremium();
+            if (ent.entitled) await loadPremium().catch(() => lockAll());
           } catch (e) { showNotice(e.message + ' If you were charged, Pro will switch on within a few minutes.'); }
         },
       });
