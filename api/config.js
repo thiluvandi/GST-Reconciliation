@@ -2,8 +2,9 @@
 // Supabase anon key and the Razorpay key id are designed to be shown to browsers.
 const { send, fail, env } = require('./_lib');
 
-// '6,990', '₹6990' or ' 6990 ' all mean 6990; anything else is left out rather than shown as NaN.
-const price = v => { const t = String(v || '').replace(/[^0-9.]/g, ''); return t && isFinite(Number(t)) && Number(t) > 0 ? String(Number(t)) : ''; };
+// '6990', '6,990', '₹6990' or ' 6990 ' all mean 6990. Anything else (a plan id pasted by mistake, text)
+// is left out, so the box shows no price rather than a wrong one.
+const price = v => { const m = /^\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$/i.exec(String(v || '')); const n = m ? Number(m[1].replace(/,/g, '')) : 0; return n > 0 ? String(n) : ''; };
 
 module.exports = async (req, res) => {
   try {
