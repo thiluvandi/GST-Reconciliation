@@ -181,8 +181,10 @@
       </div>
       <p class="modal-err" id="m-err"></p>
       <div class="pay-secure">
-        <a href="https://razorpay.com/" target="_blank" rel="noopener"><img referrerpolicy="origin" src="https://badges.razorpay.com/badge-light.png" width="113" height="45" alt="Payments powered by Razorpay"></a>
-        <div class="pay-methods" aria-label="Ways to pay">${['UPI', 'Visa', 'Mastercard', 'RuPay', 'Net banking'].map(x => `<span>${x}</span>`).join('')}</div>
+        <p class="pay-by">Payments secured by <a href="https://razorpay.com/" target="_blank" rel="noopener"><img src="src/pay/razorpay.svg" alt="Razorpay" class="pay-rzp"></a></p>
+        <div class="pay-logos" aria-label="Pay by UPI, Visa, Mastercard or RuPay cards, or net banking">
+          <img src="src/pay/upi.svg" alt="UPI" class="pl-upi"><img src="src/pay/visa.svg" alt="Visa" class="pl-visa"><img src="src/pay/mastercard.svg" alt="Mastercard" class="pl-mc"><img src="src/pay/rupay.svg" alt="RuPay" class="pl-rupay">
+        </div>
       </div>
       <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST; the amount in brackets is what you pay. ' : ''}GST invoice by email.</p>`);
     m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
