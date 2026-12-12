@@ -184,7 +184,7 @@
         <input type="text" id="m-code" inputmode="numeric" maxlength="8" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Code from the email">
         <button type="button" class="btn-run wide" id="m-verify">Sign in</button></div>
       <p class="modal-err" id="m-err"></p>
-      <p class="modal-fine">Your GST files are still read only in your browser. Signing in only tells us who you are and your plan.</p>`);
+      <p class="modal-fine">Your GST files are still read only in your browser. Signing in only tells us who you are and your plan. By signing in you agree to our <a href="https://www.boltyards.com/gst-reconciliation/terms" target="_blank" rel="noopener">Terms</a> and <a href="https://www.boltyards.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>`);
     const err = t => { m.querySelector('#m-err').textContent = t || ''; };
     let email = '';
     m.querySelector('#m-send').onclick = async () => {
@@ -265,7 +265,7 @@
             <img src="src/pay/upi.svg" alt="UPI" class="pl-upi"><img src="src/pay/visa.svg" alt="Visa" class="pl-visa"><img src="src/pay/mastercard.svg" alt="Mastercard" class="pl-mc"><img src="src/pay/rupay.svg" alt="RuPay" class="pl-rupay">
           </div>
         </div>
-        <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST. ' : ''}GST invoice by email. Renews automatically until you cancel.</p>
+        <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST. ' : ''}GST invoice by email. Renews automatically until you cancel. <a href="https://www.boltyards.com/gst-reconciliation/terms" target="_blank" rel="noopener">Terms</a> · <a href="https://www.boltyards.com/refund-policy" target="_blank" rel="noopener">Refunds &amp; cancellation</a></p>
       </div></div>`);
     m.querySelector('.modal').classList.add('modal-up');
     let pick = yr ? 'yearly' : 'monthly';
