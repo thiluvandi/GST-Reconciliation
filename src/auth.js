@@ -1,6 +1,6 @@
 /**
  * auth.js
- * Sign-in (Google or a one-time code by email, through Supabase), the plan
+ * Sign-in (a one-time code by email, through Supabase), the plan
  * (14-day trial, then monthly or yearly through Razorpay), and loading the
  * Pro features.
  *
@@ -178,20 +178,14 @@
   function openSignIn() {
     if (!sb) return showNotice('Sign-in is not available right now.');
     const m = modal(`<h3>Sign in to Bolt Yards</h3><p class="modal-sub">Start your free ${esc(cfg.trialDays)}-day trial of Pro. No card needed.</p>
-      <button type="button" class="btn-run wide" id="m-google">Continue with Google</button>
-      <div class="modal-or"><span>or</span></div>
       <div id="m-email-step"><input type="email" id="m-email" placeholder="you@firm.com" autocomplete="email" aria-label="Email address">
-        <button type="button" class="btn-reset wide" id="m-send">Email me a sign-in link</button></div>
+        <button type="button" class="btn-run wide" id="m-send">Email me a sign-in code</button></div>
       <div id="m-code-step" style="display:none"><p class="modal-sub" id="m-code-msg"></p>
         <input type="text" id="m-code" inputmode="numeric" maxlength="8" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Code from the email">
         <button type="button" class="btn-run wide" id="m-verify">Sign in</button></div>
       <p class="modal-err" id="m-err"></p>
       <p class="modal-fine">Your GST files are still read only in your browser. Signing in only tells us who you are and your plan.</p>`);
     const err = t => { m.querySelector('#m-err').textContent = t || ''; };
-    m.querySelector('#m-google').onclick = async () => {
-      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
-      if (error) err(error.message);
-    };
     let email = '';
     m.querySelector('#m-send').onclick = async () => {
       email = m.querySelector('#m-email').value.trim();
@@ -202,7 +196,7 @@
       if (error) return err(error.message);
       m.querySelector('#m-email-step').style.display = 'none';
       m.querySelector('#m-code-step').style.display = 'block';
-      m.querySelector('#m-code-msg').textContent = `We sent a sign-in link to ${email}. Open it in this browser to finish signing in (it may take a minute). If the email shows a code instead, type it below.`;
+      m.querySelector('#m-code-msg').textContent = `We sent a sign-in code to ${email}. Type it below (the email may take a minute to arrive; check spam if you can't see it).`;
       m.querySelector('#m-code').focus();
     };
     m.querySelector('#m-verify').onclick = async () => {
