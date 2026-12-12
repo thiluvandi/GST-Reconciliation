@@ -215,23 +215,70 @@
     const inr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
     return cfg.gstOnTop ? `${inr(n)} + GST (${inr(Math.round(n * 118) / 100)})` : inr(n);
   }
+  // ── Upgrade: what Pro gives, the two plans (Yearly picked), one pay button ──
+  const TICK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const PRO_FEATURES = [
+    ['2B vs Books, bill by bill', 'Import your purchases from Tally, see every missing or mismatched invoice, and send them back to Tally with the right supplier ledger. It remembers each supplier for next month.'],
+    ['Sales vs GSTR-1', 'Catch sales missed or over-reported in GSTR-1 before your client hears about it.'],
+    ['ITC check: 3B vs 2B vs books', 'Credit claimed, available and booked, side by side, month by month.'],
+    ['GST ledgers in one place', 'Cash and credit ledger balances read straight from the portal.'],
+  ];
   function openUpgrade() {
     if (!session) return openSignIn();
-    const m = modal(`<h3>Upgrade to Bolt Yards Pro</h3><p class="modal-sub">Books vs 2B with Tally, File 3B, ledgers and more. Cancel any time.</p>
-      <div class="plans">
-        <button type="button" class="plan-card" data-plan="monthly"><b>Monthly</b><span>${esc(priceText(cfg.prices.monthly))}${cfg.prices.monthly ? ' / month' : ''}</span><em class="plan-dev">1 active user</em></button>
-        <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span><em class="plan-dev">Up to 3 active users at a time</em></button>
+    const amt = v => { const n = /^[0-9]+(\.[0-9]+)?$/.test(String(v || '')) ? Number(v) : NaN; return isFinite(n) && n > 0 ? n : 0; };
+    const inr = v => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+    const withGst = v => (cfg.gstOnTop ? Math.round(v * 118) / 100 : v);
+    const mo = amt(cfg.prices.monthly), yr = amt(cfg.prices.yearly);
+    const saved = mo && yr && mo * 12 > yr ? mo * 12 - yr : 0;
+    const plusGst = cfg.gstOnTop ? '<small> + GST</small>' : '';
+    const trialLeft = ent && ent.reason === 'trial' && ent.trialEndsAt ? daysLeft(ent.trialEndsAt) : null;
+    const card = (key, title, price, per, lines, extra) => price ? `
+      <button type="button" class="up-plan${key === 'yearly' ? ' best' : ''}" data-plan="${key}" role="radio" aria-checked="false">
+        ${key === 'yearly' ? '<span class="up-ribbon">Best value</span>' : ''}
+        <span class="up-radio" aria-hidden="true"></span>
+        <span class="up-name">${title}</span>
+        <span class="up-price">${inr(price)}${plusGst}<small> / ${per}</small></span>
+        ${extra || ''}
+        <span class="up-meta">${lines}</span>
+      </button>` : '';
+    const m = modal(`<div class="up">
+      <div class="up-pitch">
+        <span class="up-kicker">Bolt Yards Pro</span>
+        <h3>Finish GST reconciliation in minutes, not days</h3>
+        <ul class="up-feats">${PRO_FEATURES.map(([t, d]) => `<li><span class="up-tick">${TICK}</span><div><b>${esc(t)}</b><p>${esc(d)}</p></div></li>`).join('')}</ul>
+        <div class="up-trust"><span>${TICK} Your GST files never leave your browser</span><span>${TICK} Cancel any time from Manage plan</span></div>
       </div>
-      <p class="plan-custom">Need more users or a plan for your team? <button type="button" class="link-btn" id="m-custom">Contact us for a custom plan</button></p>
-      <p class="modal-err" id="m-err"></p>
-      <div class="pay-secure">
-        <p class="pay-by">Payments secured by <a href="https://razorpay.com/" target="_blank" rel="noopener"><img src="src/pay/razorpay.svg" alt="Razorpay" class="pay-rzp"></a></p>
-        <div class="pay-logos" aria-label="Pay by UPI, Visa, Mastercard or RuPay cards, or net banking">
-          <img src="src/pay/upi.svg" alt="UPI" class="pl-upi"><img src="src/pay/visa.svg" alt="Visa" class="pl-visa"><img src="src/pay/mastercard.svg" alt="Mastercard" class="pl-mc"><img src="src/pay/rupay.svg" alt="RuPay" class="pl-rupay">
+      <div class="up-buy">
+        <h4>Choose your plan</h4>
+        ${trialLeft != null ? `<p class="up-trial">Your free trial ends in <b>${trialLeft} day${trialLeft === 1 ? '' : 's'}</b>. Pick a plan to keep Pro.</p>` : ''}
+        <div class="up-plans" role="radiogroup" aria-label="Plan">
+          ${card('yearly', 'Yearly', yr, 'year', `${cfg.gstOnTop ? inr(withGst(yr)) + ' incl. GST · ' : ''}Up to 3 active users at a time`,
+            `${saved ? `<span class="up-save">Save close to 20% · ${inr(saved)} less than monthly</span>` : ''}<span class="up-equiv">Just ${inr(Math.round(yr / 12))} a month${cfg.gstOnTop ? ' + GST' : ''}</span>`)}
+          ${card('monthly', 'Monthly', mo, 'month', `${cfg.gstOnTop ? inr(withGst(mo)) + ' incl. GST · ' : ''}1 active user`)}
         </div>
-      </div>
-      <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST; the amount in brackets is what you pay. ' : ''}GST invoice by email.</p>`);
-    m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
+        <button type="button" class="up-go" id="m-pay">Continue to payment</button>
+        <p class="modal-err" id="m-err"></p>
+        <p class="up-custom">Need more users or a plan for your firm? <button type="button" class="link-btn" id="m-custom">Talk to us about a custom plan</button></p>
+        <div class="pay-secure">
+          <p class="pay-by">Payments secured by <a href="https://razorpay.com/" target="_blank" rel="noopener"><img src="src/pay/razorpay.svg" alt="Razorpay" class="pay-rzp"></a></p>
+          <div class="pay-logos" aria-label="Pay by UPI, Visa, Mastercard or RuPay cards, or net banking">
+            <img src="src/pay/upi.svg" alt="UPI" class="pl-upi"><img src="src/pay/visa.svg" alt="Visa" class="pl-visa"><img src="src/pay/mastercard.svg" alt="Mastercard" class="pl-mc"><img src="src/pay/rupay.svg" alt="RuPay" class="pl-rupay">
+          </div>
+        </div>
+        <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST. ' : ''}GST invoice by email. Renews automatically until you cancel.</p>
+      </div></div>`);
+    m.querySelector('.modal').classList.add('modal-up');
+    let pick = yr ? 'yearly' : 'monthly';
+    const go = m.querySelector('#m-pay');
+    const select = key => {
+      pick = key;
+      m.querySelectorAll('.up-plan').forEach(c => { const on = c.dataset.plan === key; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on)); });
+      const v = key === 'yearly' ? yr : mo;
+      go.textContent = v ? `Continue to payment · ${inr(withGst(v))}` : 'Continue to payment';
+    };
+    m.querySelectorAll('.up-plan').forEach(c => c.onclick = () => select(c.dataset.plan));
+    select(pick);
+    go.onclick = async () => { go.disabled = true; const t = go.textContent; go.textContent = 'Opening Razorpay…'; await checkout(pick, m); go.disabled = false; go.textContent = t; };
     m.querySelector('#m-custom').onclick = openContact;
   }
 
