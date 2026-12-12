@@ -3,7 +3,7 @@
 // scripts live in api/_premium, which Vercel does not serve as static files.
 const fs = require('fs');
 const path = require('path');
-const { fail, getUser, getProfile, entitlement } = require('./_lib');
+const { fail, getUser, getProfile, entitlement, deviceAllowed } = require('./_lib');
 
 const FILES = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
 
@@ -14,6 +14,7 @@ module.exports = async (req, res) => {
     const user = await getUser(req);
     const ent = entitlement(await getProfile(user));
     if (!ent.entitled) { res.statusCode = 402; res.setHeader('Content-Type', 'text/plain'); return res.end('A Pro plan or trial is needed'); }
+    await deviceAllowed(user, ent);                          // 409 if this browser was signed out by a newer sign-in
     const code = fs.readFileSync(path.join(__dirname, '_premium', f), 'utf8');
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');

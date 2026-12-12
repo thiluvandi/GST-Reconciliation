@@ -27,7 +27,7 @@ function send(res, status, body, headers) {
 }
 
 function fail(res, err) {
-  send(res, err.status || 500, { error: err.status ? err.message : 'Something went wrong. Please try again.' });
+  send(res, err.status || 500, { error: err.status ? err.message : 'Something went wrong. Please try again.', ...(err.code ? { code: err.code, limit: err.limit } : {}) });
   if (!err.status) console.error(err);
 }
 
@@ -58,7 +58,16 @@ async function getUser(req) {
   if (!r.ok) throw Object.assign(new Error('Your session has expired. Please sign in again.'), { status: 401 });
   const u = await r.json();
   if (!u || !u.id) throw Object.assign(new Error('Please sign in'), { status: 401 });
-  return { id: u.id, email: u.email || '' };
+  return { id: u.id, email: u.email || '', sessionId: sessionIdOf(token) };
+}
+
+// The sign-in (session) a token belongs to. Read only after Supabase has accepted the token.
+function sessionIdOf(token) {
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(Buffer.from(part, 'base64').toString('utf8'));
+    return typeof claims.session_id === 'string' ? claims.session_id : '';
+  } catch (e) { return ''; }
 }
 
 // ── profiles table, with the service role (bypasses row-level security) ──
@@ -123,6 +132,68 @@ function entitlement(p) {
   };
 }
 
+// ── Browsers signed in at once ───────────────────────────────────────────
+// Each sign-in (Supabase session) is a row in public.devices. Monthly and the trial
+// allow 1 browser at a time, Yearly 3. When a sign-in goes over the limit, the
+// browsers used least recently are signed out (revoked_at set); a revoked sign-in
+// gets 409 "signed_out_elsewhere" and the page signs that browser out.
+function deviceLimit(ent) {
+  if (!ent || !ent.entitled) return 0;                       // nothing to protect
+  const n = ent.reason === 'paid' && ent.plan === 'yearly' ? Number(process.env.DEVICES_YEARLY || 3) : Number(process.env.DEVICES_MONTHLY || 1);
+  return n > 0 ? n : 1;
+}
+const signedOutElsewhere = limit => Object.assign(new Error('This account was signed in on another browser, so it was signed out here.'), { status: 409, code: 'signed_out_elsewhere', limit });
+const headerOf = (req, name, max) => String((req.headers && req.headers[name]) || '').slice(0, max);
+const inList = ids => `(${ids.map(encodeURIComponent).join(',')})`;
+
+/** Full check, on page load (entitlement) and Manage plan: record this browser, sign out the oldest over the limit. */
+async function useDevice(req, user, ent) {
+  const sid = user.sessionId, limit = deviceLimit(ent);
+  if (!sid || !limit) return { limit, active: null };
+  try {
+    const r = await db(`devices?user_id=eq.${encodeURIComponent(user.id)}&select=session_id,device_id,last_seen,revoked_at&order=last_seen.desc`);
+    if (!r.ok) throw new Error('devices read failed: ' + r.status);
+    const rows = await r.json();
+    const mine = rows.find(x => x.session_id === sid);
+    if (mine && mine.revoked_at) throw signedOutElsewhere(limit);
+    const now = new Date().toISOString();
+    const deviceId = headerOf(req, 'x-device-id', 64), label = headerOf(req, 'x-device-label', 60);
+    if (!mine) {
+      const ins = await db('devices', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' },
+        body: JSON.stringify({ session_id: sid, user_id: user.id, device_id: deviceId || null, label: label || null, last_seen: now }) });
+      if (!ins.ok) throw new Error('devices insert failed: ' + ins.status);
+      // Signing in again in the same browser replaces its old sign-in rather than using up a place.
+      const same = deviceId ? rows.filter(x => x.device_id === deviceId && !x.revoked_at).map(x => x.session_id) : [];
+      if (same.length) await db(`devices?session_id=in.${inList(same)}`, { method: 'DELETE' });
+      rows.forEach(x => { if (same.includes(x.session_id)) x.gone = true; });
+    } else if (Date.now() - Date.parse(mine.last_seen) > 5 * 60 * 1000) {
+      await db(`devices?session_id=eq.${encodeURIComponent(sid)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_seen: now }) });
+    }
+    // This browser first (just used), then the others by last use.
+    const others = rows.filter(x => x.session_id !== sid && !x.revoked_at && !x.gone);
+    const over = others.slice(Math.max(0, limit - 1)).map(x => x.session_id);
+    if (over.length) await db(`devices?session_id=in.${inList(over)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ revoked_at: now }) });
+    // Tidy: signed-out rows older than 30 days.
+    if (Math.random() < 0.05) await db(`devices?user_id=eq.${encodeURIComponent(user.id)}&revoked_at=lt.${encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString())}`, { method: 'DELETE' });
+    return { limit, active: Math.min(limit, others.length + 1) };
+  } catch (e) {
+    if (e.code === 'signed_out_elsewhere') throw e;
+    console.error('devices', e.message);                     // table missing or Supabase hiccup: do not lock people out
+    return { limit, active: null };
+  }
+}
+
+/** Quick check for each Pro script: is this sign-in still allowed? */
+async function deviceAllowed(user, ent) {
+  if (!user.sessionId || !deviceLimit(ent)) return;
+  try {
+    const r = await db(`devices?session_id=eq.${encodeURIComponent(user.sessionId)}&select=revoked_at`);
+    if (!r.ok) return;
+    const rows = await r.json();
+    if (rows[0] && rows[0].revoked_at) throw signedOutElsewhere(deviceLimit(ent));
+  } catch (e) { if (e.code === 'signed_out_elsewhere') throw e; }
+}
+
 // ── Razorpay ─────────────────────────────────────────────────────────────
 const razorpay = (path, init = {}) => fetch(`https://api.razorpay.com/v1/${path}`, {
   ...init,
@@ -180,4 +251,4 @@ async function syncFromRazorpay(profile) {
   }
 }
 
-module.exports = { env, send, fail, syncFromRazorpay, readRaw, readJson, getUser, getProfile, updateProfile, entitlement, razorpay, hmacHex, safeEqual, fromSubscription };
+module.exports = { useDevice, deviceAllowed, deviceLimit, env, send, fail, syncFromRazorpay, readRaw, readJson, getUser, getProfile, updateProfile, entitlement, razorpay, hmacHex, safeEqual, fromSubscription };

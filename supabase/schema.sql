@@ -33,3 +33,18 @@ end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- Dec 2026: browsers signed in at once. One row per sign-in (Supabase session).
+-- Monthly and the trial allow 1 browser at a time, Yearly 3; the server signs out the
+-- browser used least recently (revoked_at) when a new sign-in goes over the limit.
+create table if not exists public.devices (
+  session_id  text primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  device_id   text,
+  label       text,
+  created_at  timestamptz not null default now(),
+  last_seen   timestamptz not null default now(),
+  revoked_at  timestamptz
+);
+create index if not exists devices_user_idx on public.devices (user_id, last_seen desc);
+alter table public.devices enable row level security;   -- no policies: only the server reads or writes it

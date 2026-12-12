@@ -30,6 +30,39 @@
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // ── this browser, for the plan's browser limit ──────────────────────────
+  const CONTACT_TO = 'boltyardsindia@gmail.com';             // custom-plan enquiries (FormSubmit, as on boltyards.com)
+  function deviceId() {
+    try {
+      let id = localStorage.getItem('by_device_id');
+      if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); localStorage.setItem('by_device_id', id); }
+      return id;
+    } catch (e) { return ''; }
+  }
+  function deviceLabel() {
+    const ua = navigator.userAgent;
+    const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    const o = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+    return o ? `${b} on ${o}` : b;
+  }
+  const deviceHeaders = () => ({ 'X-Device-Id': deviceId(), 'X-Device-Label': deviceLabel() });
+  const browsers = n => (Number(n) === 1 ? '1 browser' : `${n} browsers`);
+
+  // A newer sign-in elsewhere took this browser's place: sign out here only, then say why.
+  let signingOut = false;
+  async function signedOutElsewhere(limit) {
+    if (signingOut) return; signingOut = true;
+    try { sessionStorage.setItem('by_signed_out', String(limit || 1)); } catch (e) { /* ignore */ }
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* ignore */ }
+    location.reload();
+  }
+  function signedOutNotice() {
+    let limit = '';
+    try { limit = sessionStorage.getItem('by_signed_out') || ''; sessionStorage.removeItem('by_signed_out'); } catch (e) { /* ignore */ }
+    if (!limit) return;
+    showNoticeHTML(`You were signed out in this browser because your plan can be used on <b>${esc(browsers(limit))}</b> at a time, and your account was just signed in on another browser. Sign in again to use it here (the other browser is then signed out). Need more browsers? <button type="button" class="link-btn" data-contact>Contact us for a custom plan</button>.`);
+  }
+
   const LOCK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
   // ── Pro scripts ────────────────────────────────────────────────────────
@@ -45,7 +78,8 @@
       document.addEventListener = function (type, fn, opts) { if (type === 'DOMContentLoaded') ready.push(fn); else add.call(this, type, fn, opts); };
       try {
         for (const f of PREMIUM) {
-          const r = await fetch(cfg ? `/api/premium?f=${encodeURIComponent(f)}` : `/api/_premium/${f}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const r = await fetch(cfg ? `/api/premium?f=${encodeURIComponent(f)}` : `/api/_premium/${f}`, { headers: token ? { Authorization: `Bearer ${token}`, ...deviceHeaders() } : {} });
+          if (r.status === 409) { const j = await r.json().catch(() => ({})); if (j.code === 'signed_out_elsewhere') { signedOutElsewhere(j.limit); throw new Error('Signed in on another browser.'); } }
           if (!r.ok) {
             const why = await r.text().then(t => { try { return JSON.parse(t).error || t; } catch (e) { return t; } }).catch(() => '');
             throw new Error(r.status === 402 ? 'Your trial or plan has ended.' : `could not load ${f} (${r.status}${why ? ': ' + String(why).slice(0, 160) : ''}).`);
@@ -99,11 +133,14 @@
     const p = $('card-3bwork'); if (p && p.classList.contains('locked') === false && p.style.display === 'block' && !p.querySelector('#w-form').children.length) p.style.display = 'none';
   }
 
-  function showNotice(text) {
+  function showNotice(text) { showNoticeHTML(esc(text)); }
+  function showNoticeHTML(html) {
     const list = $('notice-list'); if (!list) return;
     const d = document.createElement('div'); d.className = 'notice notice-warn';
-    d.innerHTML = `<span>${esc(text)}</span><button type="button" class="notice-x" aria-label="Dismiss">&times;</button>`;
-    d.querySelector('.notice-x').onclick = () => d.remove(); list.prepend(d);
+    d.innerHTML = `<span>${html}</span><button type="button" class="notice-x" aria-label="Dismiss">&times;</button>`;
+    d.querySelector('.notice-x').onclick = () => d.remove();
+    d.querySelectorAll('[data-contact]').forEach(b => b.onclick = openContact);
+    list.prepend(d);
   }
 
   // ── header: account and plan ──────────────────────────────────────────
@@ -188,9 +225,10 @@
     if (!session) return openSignIn();
     const m = modal(`<h3>Upgrade to Bolt Yards Pro</h3><p class="modal-sub">Books vs 2B with Tally, File 3B, ledgers and more. Cancel any time.</p>
       <div class="plans">
-        <button type="button" class="plan-card" data-plan="monthly"><b>Monthly</b><span>${esc(priceText(cfg.prices.monthly))}${cfg.prices.monthly ? ' / month' : ''}</span></button>
-        <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span></button>
+        <button type="button" class="plan-card" data-plan="monthly"><b>Monthly</b><span>${esc(priceText(cfg.prices.monthly))}${cfg.prices.monthly ? ' / month' : ''}</span><em class="plan-dev">1 browser at a time</em></button>
+        <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span><em class="plan-dev">Up to 3 browsers at a time</em></button>
       </div>
+      <p class="plan-custom">Need more browsers or a plan for your team? <button type="button" class="link-btn" id="m-custom">Contact us for a custom plan</button></p>
       <p class="modal-err" id="m-err"></p>
       <div class="pay-secure">
         <p class="pay-by">Payments secured by <a href="https://razorpay.com/" target="_blank" rel="noopener"><img src="src/pay/razorpay.svg" alt="Razorpay" class="pay-rzp"></a></p>
@@ -200,6 +238,7 @@
       </div>
       <p class="modal-fine">${cfg.gstOnTop ? 'Prices are before 18% GST; the amount in brackets is what you pay. ' : ''}GST invoice by email.</p>`);
     m.querySelectorAll('.plan-card').forEach(b => b.onclick = () => checkout(b.dataset.plan, m));
+    m.querySelector('#m-custom').onclick = openContact;
   }
 
   // ── Manage plan: what Razorpay says now, and cancel at the end of the paid period ──
@@ -245,14 +284,64 @@
     try { show(await api('/api/plan')); } catch (e) { m.querySelector('.modal-sub').textContent = ''; err(e.message); }
   }
 
+  // ── custom plan enquiry → Bolt Yards inbox ─────────────────────────────
+  function openContact() {
+    const mail = (session && session.user && session.user.email) || '';
+    const m = modal(`<h3>Custom plan</h3><p class="modal-sub">More browsers, a team or a firm? Tell us a little and we’ll get in touch.</p>
+      <form id="m-contact" class="contact-form" novalidate>
+        <label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>
+        <label>Organisation<input name="organisation" maxlength="100" autocomplete="organization" required></label>
+        <label>Email<input name="email" type="email" maxlength="120" autocomplete="email" value="${esc(mail)}" required></label>
+        <label>Phone<input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="98765 43210" required></label>
+        <label>Number of users (about)<input name="users" type="number" min="1" max="10000" inputmode="numeric" placeholder="e.g. 8" required></label>
+        <label>Anything else <span class="opt">(optional)</span><textarea name="message" rows="3" maxlength="1000"></textarea></label>
+        <label class="hp">Leave this empty<input name="_honey" tabindex="-1" autocomplete="off"></label>
+        <button type="submit" class="btn-run wide" id="m-send-contact">Send</button>
+      </form><p class="modal-err" id="m-err"></p>`);
+    const f = m.querySelector('#m-contact'), err = t => { m.querySelector('#m-err').textContent = t || ''; };
+    f.onsubmit = async e => {
+      e.preventDefault(); err('');
+      const v = n => f.elements[n].value.trim();
+      if (v('name').length < 2) return err('Please enter your name.');
+      if (v('organisation').length < 2) return err('Please enter your organisation.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return err('Please enter a valid email address.');
+      if (!/^\+?[0-9][0-9\s\-()]{6,17}$/.test(v('phone'))) return err('Please enter a valid phone number.');
+      if (!(Number(v('users')) >= 1)) return err('Please enter about how many people will use it.');
+      if (v('_honey')) { m.querySelector('.modal').innerHTML = '<h3>Thank you</h3>'; return; }
+      const btn = f.querySelector('#m-send-contact'); btn.disabled = true; btn.textContent = 'Sending…';
+      const payload = {
+        name: v('name'), organisation: v('organisation'), email: v('email'), phone: v('phone'), users: v('users'),
+        message: v('message') || '-', product: 'GST Reconciliation (gst.boltyards.com)',
+        current_plan: ent ? (ent.reason === 'paid' ? `${ent.plan} (paid)` : ent.reason) : 'not signed in',
+        _subject: `Custom plan enquiry: ${v('organisation')} (${v('users')} users)`,
+        _template: 'table', _captcha: 'false',
+        _autoresponse: `Hi ${v('name')}, thanks for asking about a custom plan for GST Reconciliation. We will get in touch with you shortly. - Team Bolt Yards`,
+      };
+      try {
+        const r = await fetch(`https://formsubmit.co/ajax/${CONTACT_TO}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.success === false || j.success === 'false') throw new Error(j.message || 'failed');
+        m.querySelector('.modal').innerHTML = `<button type="button" class="modal-x" aria-label="Close">&times;</button><h3>Thank you, ${esc(v('name').split(' ')[0])}!</h3>
+          <p class="modal-sub">We’ve received your request and will get in touch soon, usually within one working day. A confirmation is on its way to ${esc(v('email'))}.</p>
+          <button type="button" class="btn-run wide" id="m-done">Close</button>`;
+        m.querySelector('.modal-x').onclick = closeModal; m.querySelector('#m-done').onclick = closeModal;
+      } catch (x) {
+        err(`We couldn’t send this just now. Please try again, or write to ${CONTACT_TO}.`);
+        btn.disabled = false; btn.textContent = 'Send';
+      }
+    };
+    f.elements.name.focus();
+  }
+
   function loadRazorpay() {
     if (window.Razorpay) return Promise.resolve();
     return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = ok; s.onerror = () => bad(new Error('Could not load Razorpay.')); document.head.appendChild(s); });
   }
 
   async function api(path, body) {
-    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${session.access_token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${session.access_token}`, ...deviceHeaders(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && j.code === 'signed_out_elsewhere') { signedOutElsewhere(j.limit); throw new Error('Signed in on another browser.'); }
     if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
     return j;
   }
@@ -314,9 +403,10 @@
       if (evt === 'SIGNED_IN' || evt === 'SIGNED_OUT') { if (premiumLoaded && evt === 'SIGNED_OUT') location.reload(); else refresh(); }
       if (evt === 'TOKEN_REFRESHED') session = s;
     });
+    signedOutNotice();
     await refresh();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.BoltAuth = { openSignIn, openUpgrade };
+  window.BoltAuth = { openSignIn, openUpgrade, openContact };
 })();

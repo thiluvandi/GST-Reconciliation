@@ -3,7 +3,7 @@
 //   POST { action: 'cancel' } → cancel at the end of the period already paid for:
 //        no further charges, Pro stays on until then.
 // One function for both, to stay within Vercel Hobby's function limit.
-const { send, fail, readJson, getUser, getProfile, updateProfile, razorpay, fromSubscription, entitlement } = require('./_lib');
+const { send, fail, readJson, getUser, getProfile, updateProfile, razorpay, fromSubscription, entitlement, deviceAllowed } = require('./_lib');
 
 const iso = sec => (sec ? new Date(sec * 1000).toISOString() : null);
 
@@ -36,6 +36,7 @@ module.exports = async (req, res) => {
   try {
     const user = await getUser(req);
     const profile = await getProfile(user);
+    await deviceAllowed(user, entitlement(profile));
     const id = profile.razorpay_subscription_id;
     const filter = `user_id=eq.${encodeURIComponent(user.id)}`;
 
