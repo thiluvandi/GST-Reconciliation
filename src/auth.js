@@ -46,7 +46,7 @@
     return o ? `${b} on ${o}` : b;
   }
   const deviceHeaders = () => ({ 'X-Device-Id': deviceId(), 'X-Device-Label': deviceLabel() });
-  const browsers = n => (Number(n) === 1 ? '1 browser' : `${n} browsers`);
+  const users = n => (Number(n) === 1 ? '1 active user' : `${n} active users`);
 
   // A newer sign-in elsewhere took this browser's place: sign out here only, then say why.
   let signingOut = false;
@@ -60,7 +60,7 @@
     let limit = '';
     try { limit = sessionStorage.getItem('by_signed_out') || ''; sessionStorage.removeItem('by_signed_out'); } catch (e) { /* ignore */ }
     if (!limit) return;
-    showNoticeHTML(`You were signed out in this browser because your plan can be used on <b>${esc(browsers(limit))}</b> at a time, and your account was just signed in on another browser. Sign in again to use it here (the other browser is then signed out). Need more browsers? <button type="button" class="link-btn" data-contact>Contact us for a custom plan</button>.`);
+    showNoticeHTML(`You were signed out in this browser because your plan allows <b>${esc(users(limit))}</b> at a time, and your account was just signed in on another browser. Sign in again to use it here (the other browser is then signed out). Need more users? <button type="button" class="link-btn" data-contact>Contact us for a custom plan</button>.`);
   }
 
   const LOCK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -225,10 +225,10 @@
     if (!session) return openSignIn();
     const m = modal(`<h3>Upgrade to Bolt Yards Pro</h3><p class="modal-sub">Books vs 2B with Tally, File 3B, ledgers and more. Cancel any time.</p>
       <div class="plans">
-        <button type="button" class="plan-card" data-plan="monthly"><b>Monthly</b><span>${esc(priceText(cfg.prices.monthly))}${cfg.prices.monthly ? ' / month' : ''}</span><em class="plan-dev">1 browser at a time</em></button>
-        <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span><em class="plan-dev">Up to 3 browsers at a time</em></button>
+        <button type="button" class="plan-card" data-plan="monthly"><b>Monthly</b><span>${esc(priceText(cfg.prices.monthly))}${cfg.prices.monthly ? ' / month' : ''}</span><em class="plan-dev">1 active user</em></button>
+        <button type="button" class="plan-card best" data-plan="yearly"><b>Yearly</b><span>${esc(priceText(cfg.prices.yearly))}${cfg.prices.yearly ? ' / year' : ''}</span><em class="plan-dev">Up to 3 active users at a time</em></button>
       </div>
-      <p class="plan-custom">Need more browsers or a plan for your team? <button type="button" class="link-btn" id="m-custom">Contact us for a custom plan</button></p>
+      <p class="plan-custom">Need more users or a plan for your team? <button type="button" class="link-btn" id="m-custom">Contact us for a custom plan</button></p>
       <p class="modal-err" id="m-err"></p>
       <div class="pay-secure">
         <p class="pay-by">Payments secured by <a href="https://razorpay.com/" target="_blank" rel="noopener"><img src="src/pay/razorpay.svg" alt="Razorpay" class="pay-rzp"></a></p>
@@ -287,7 +287,7 @@
   // ── custom plan enquiry → Bolt Yards inbox ─────────────────────────────
   function openContact() {
     const mail = (session && session.user && session.user.email) || '';
-    const m = modal(`<h3>Custom plan</h3><p class="modal-sub">More browsers, a team or a firm? Tell us a little and we’ll get in touch.</p>
+    const m = modal(`<h3>Custom plan</h3><p class="modal-sub">More users, a team or a firm? Tell us a little and we’ll get in touch.</p>
       <form id="m-contact" class="contact-form" novalidate>
         <label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>
         <label>Organisation<input name="organisation" maxlength="100" autocomplete="organization" required></label>
