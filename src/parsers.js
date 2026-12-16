@@ -80,11 +80,13 @@ function parseGSTR1(data) {
     )
   );
 
-  // Exports (zero-rated — tax is usually 0 but include taxable value)
+  // Exports (zero-rated — tax is usually 0 but include taxable value).
+  // The portal's official file keeps export lines flat ({ txval, rt, iamt });
+  // the extension's files put them under itm_det.
   (data.exp || []).forEach(r =>
     (r.inv || []).forEach(inv =>
       (inv.itms || []).forEach(item => {
-        const d = item.itm_det || {};
+        const d = item.itm_det || item || {};
         add(month, d.txval, 0, 0, d.iamt);
       })
     )

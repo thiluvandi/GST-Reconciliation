@@ -6,7 +6,7 @@
  *
  * Free for everyone: uploading GSTR-1/2B/3B and the full-year reconciliation.
  * Pro (trial or paid): 2B vs Books with Tally, GSTR-1 vs sales books, ITC with
- * books, the GST ledgers and File 3B. Their scripts are handed out by
+ * books, the GST ledgers, File 3B and the GSTR-9 workings. Their scripts are handed out by
  * /api/premium only to an entitled user, so hiding a lock in the browser does
  * not unlock anything.
  *
@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  const PREMIUM = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
+  const PREMIUM = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'gstr9.js', 'gstr9-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
   const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   let cfg = null, sb = null, session = null, ent = null, premiumLoaded = false, loading = null, loadError = '';
 
@@ -222,6 +222,7 @@
     ['Sales vs GSTR-1', 'Catch sales missed or over-reported in GSTR-1 before your client hears about it.'],
     ['ITC check: 3B vs 2B vs books', 'Credit claimed, available and booked, side by side, month by month.'],
     ['GST ledgers in one place', 'Cash and credit ledger balances read straight from the portal.'],
+    ['GSTR-9 workings', 'Outward supplies by rate, tables 4, 5 and 17, and GSTR-1 against 3B for the year.'],
   ];
   function openUpgrade() {
     if (!session) return openSignIn();

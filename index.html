@@ -185,6 +185,23 @@
   </div>
   <div id="itc-results" style="display:none"></div>
 
+  <!-- ── GSTR-9 workings ──────────────────────────────────────────────── -->
+  <div class="section-title" style="margin-top:36px">GSTR-9 workings</div>
+  <div class="upload-card" id="card-g9" data-premium="GSTR-9 workings" style="max-width:none">
+    <p class="books-help">For the annual return: the year's outward supplies by rate, tables 4 and 5, table 17 (HSN) and GSTR-1 against GSTR-3B, worked out from the GSTR-1 and GSTR-3B files loaded above. Credit notes are subtracted in the net figures and also shown on their own. Nothing is sent anywhere.</p>
+    <div class="books-actions">
+      <select id="g9-fy" class="btn-reset" style="display:none" aria-label="Financial year"></select>
+      <label class="btn-run" for="file-g9-late" style="cursor:pointer">
+        <input type="file" accept=".json" id="file-g9-late" multiple hidden>
+        + Next year's GSTR-1 (Apr to Nov)
+      </label>
+      <span class="run-hint" id="g9-hint">Load the year's GSTR-1 files above.</span>
+    </div>
+    <div class="chips" id="g9-late-chips"></div>
+    <div id="g9-notices" class="notice-list"></div>
+  </div>
+  <div id="g9-results" style="display:none"></div>
+
   <!-- ── Electronic credit and cash ledgers ───────────────────────────── -->
   <div class="section-title" style="margin-top:36px">GST Ledgers: credit and cash</div>
   <div class="upload-card" id="card-ledger" data-premium="GST Ledgers" style="max-width:none">

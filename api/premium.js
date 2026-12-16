@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { fail, getUser, getProfile, entitlement, deviceAllowed } = require('./_lib');
 
-const FILES = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
+const FILES = ['books-ui.js', 'tally-smart.js', 'tally-ui.js', 'sales-ui.js', 'itc-ui.js', 'gstr9.js', 'gstr9-ui.js', 'ledgers.js', 'ledger-ui.js', 'itcutil.js', 'gstr3b-ui.js'];
 
 module.exports = async (req, res) => {
   try {
