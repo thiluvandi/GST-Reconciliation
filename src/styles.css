@@ -552,3 +552,6 @@ body:not([data-view="home"]) .panel-bar { display: flex; }
 @keyframes jumpFlash { 0%, 35% { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent); } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
 .jump-flash { animation: jumpFlash 1.8s ease-out; }
 tr.jump-flash > td { animation: jumpFlash 1.8s ease-out; }
+
+/* GSTR-9 card: numeric second columns stay numeric */
+#g9-results .sm-table td.num:nth-child(2) { font-family: var(--mono); color: inherit; text-align: right; }
